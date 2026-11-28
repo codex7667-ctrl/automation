@@ -201,18 +201,43 @@ class Router:
         self.send = send
         self.cooldown = {}
         self.cooldown_path = cooldown_path
+        self.last_local = None
+
+    def remember_local_writer(self, credits):
+        locals_ = [
+            name
+            for name in self.names
+            if name == "ollama" or name.startswith("ollama:")
+        ]
+        self.last_local = next(
+            (name for name in reversed(credits) if name in locals_), None
+        )
+
+    def candidates(self):
+        ordered = list(self.names)
+        if self.last_local in ordered:
+            first = next(
+                i
+                for i, name in enumerate(ordered)
+                if name == "ollama" or name.startswith("ollama:")
+            )
+            ordered.remove(self.last_local)
+            ordered.insert(first, self.last_local)
+        return ordered
 
     def write(self, context, validate):
         errors = []
         if self.cooldown_path and self.cooldown_path.exists():
             self.cooldown.update(read(self.cooldown_path))
-        for name in self.names:
+        for name in self.candidates():
             if self.cooldown.get(name, 0) > time.time():
                 errors.append(name + " cooling down")
                 continue
             try:
                 value = self.send(name, context)
                 validate(value)
+                if name == "ollama" or name.startswith("ollama:"):
+                    self.last_local = name
                 return value, name
             except requests.HTTPError as exc:
                 status = exc.response.status_code
@@ -462,6 +487,8 @@ def source_plan(episode):
 
 
 def write_episode(episode, path, router, use_outline=False):
+    if isinstance(router, Router):
+        router.remember_local_writer(episode.get("writers", []))
     beats = episode["channel"]["beats"]
     illustrated = episode["channel"].get("format") == "illustrated-story"
     context = {

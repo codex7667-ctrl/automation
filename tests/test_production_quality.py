@@ -40,6 +40,23 @@ class ProductionQualityTests(unittest.TestCase):
         )
         self.assertFalse(speech_check.problem(text, text.replace("rover", "r over")))
 
+    def test_resumed_episode_uses_its_last_working_local_writer(self):
+        from studio.writers import Router
+
+        calls = []
+
+        def send(name, context):
+            calls.append(name)
+            if name == "groq":
+                raise ValueError("unavailable")
+            return {"ok": True}
+
+        router = Router(names=["groq", "ollama:large", "ollama:small"], send=send)
+        router.remember_local_writer(["ollama:small", "saved-outline"])
+        _, name = router.write({"previous_scenes": []}, lambda value: None)
+        self.assertEqual((calls, name), (["groq", "ollama:small"], "ollama:small"))
+        self.assertEqual(router.names, ["groq", "ollama:large", "ollama:small"])
+
     def test_written_stutters_and_recognized_digits(self):
         from studio.writers import repeated_phrase
 

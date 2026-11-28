@@ -38,7 +38,7 @@ The writer saves the source, outline, completed lines and picture descriptions a
 
 ## Configure your writer
 
-For model-written scripts in a fresh Codespace, configure a hosted writer as explained below, or install Ollama **inside the Codespace**, start `ollama serve`, and use another Codespace terminal to run `ollama pull qwen3:4b-instruct-2507-q4_K_M` and/or `ollama pull qwen2.5:1.5b`. The launcher starts Ollama again after a restart and uses whichever of these models are installed, larger first. Set `STUDIO_OLLAMA_MODELS` to a comma-separated list of installed names to choose your own order. Configured Gemini and Groq writers still run first. The two model downloads together use about 3.5 GB before other project storage. A stopped Codespace retains the downloads until the workspace is deleted.
+For model-written scripts in a fresh Codespace, configure a hosted writer as explained below, or install Ollama **inside the Codespace**, start `ollama serve`, and use another Codespace terminal to run `ollama pull qwen3:4b-instruct-2507-q4_K_M` and/or `ollama pull qwen2.5:1.5b`. The launcher starts Ollama again after a restart and uses whichever of these models are installed, larger first. Set `STUDIO_OLLAMA_MODELS` to a comma-separated list of installed names to choose your own order. Configured Gemini and Groq writers still run first. After a local writer succeeds, it becomes the first local choice for subsequent scenes in that episode, including after a restart. The two model downloads together use about 3.5 GB before other project storage. A stopped Codespace retains the downloads until the workspace is deleted.
 
 ## Create episodes on new subjects
 
