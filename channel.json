@@ -1,0 +1,8 @@
+{
+  "name": "Small Sky Studio",
+  "audience": "Curious beginners who enjoy visual science explanations in English.",
+  "style": "Start with a specific question. Use a concrete image, demonstrate the mechanism, and end with an observation people can try. Use short spoken sentences and an original example.",
+  "example": "Hold a ball beside a lamp. Walk around it. The bright patch seems to grow, even though the lamp never moved.",
+  "beats": ["A surprising observation", "Explain the mechanism", "Show a concrete example", "Give the viewer a takeaway"],
+  "feeds": ["https://www.nasa.gov/feed/"]
+}

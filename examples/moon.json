@@ -1,0 +1,21 @@
+{
+  "id": "moon",
+  "source": {
+    "title": "Moon Phases",
+    "url": "https://science.nasa.gov/moon/moon-phases/",
+    "notes": "Sunlight illuminates one hemisphere of the Moon. During an ordinary lunar phase, our viewing angle determines how much of that illuminated hemisphere is visible. Near full Moon the bright hemisphere faces us. A thin crescent appears when most of the illuminated hemisphere faces away from Earth."
+  },
+  "history": [],
+  "plan": {
+    "title": "Where does the rest of a crescent Moon go?",
+    "description": "A ball and a lamp reveal why the Moon changes shape in our sky. Try the last scene at home.",
+    "outline": ["Ask where the missing Moon went.", "Light a ball from one side.", "Change the viewing angle.", "Recreate the phases at home."]
+  },
+  "writers": ["authored demo"],
+  "scenes": [
+    {"heading": "Where did the Moon go?", "narration": "See that skinny crescent? Trace the rest of the circle with your finger. The whole Moon is still there. So where did the bright part go?", "label": "A crescent", "action": "trace", "graphic": "crescent", "evidence": "A thin crescent appears when most of the illuminated hemisphere faces away from Earth."},
+    {"heading": "One light. One ball.", "narration": "Imagine the Sun as a lamp and the Moon as a ball. The lamp lights the half facing it. The opposite half stays dark.", "label": "Sunlight", "action": "point", "graphic": "light", "evidence": "Sunlight illuminates one hemisphere of the Moon."},
+    {"heading": "Change your seat", "narration": "As the Moon travels around Earth, our view changes. Look straight at its bright side and you see a full Moon. Look from the side and you see half a disk.", "label": "Our view", "action": "compare", "graphic": "phases", "evidence": "During an ordinary lunar phase, our viewing angle determines how much of that illuminated hemisphere is visible."},
+    {"heading": "Try it tonight", "narration": "Hold a ball at arm's length beside a lamp. Turn slowly with the ball. Watch that bright slice grow and shrink while the lamp stays put.", "label": "Move the ball", "action": "walk", "graphic": "experiment", "evidence": "During an ordinary lunar phase, our viewing angle determines how much of that illuminated hemisphere is visible."}
+  ]
+}

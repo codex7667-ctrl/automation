@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.secrets/
+client_secret*.json
+token*.json
+output/
+memory/
+*.lock
+*.tmp
+models/
