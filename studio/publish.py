@@ -48,7 +48,8 @@ def google_session():
 
     if not TOKEN.exists():
         raise ValueError("Run python -m studio youtube-login in this workspace first.")
-    creds = Credentials.from_authorized_user_file(str(TOKEN), SCOPES)
+    saved = read(TOKEN)
+    creds = Credentials.from_authorized_user_info(saved, saved.get("scopes") or SCOPES)
     if not creds.valid:
         creds.refresh(Request())
         save(TOKEN, json.loads(creds.to_json()))
@@ -57,6 +58,15 @@ def google_session():
 
 def required(name):
     value = os.getenv(name)
+    if (
+        name in ("FB_PAGE_ID", "FB_PAGE_TOKEN")
+        and (SECRETS / "facebook-page.json").is_file()
+    ):
+        creds = read(SECRETS / "facebook-page.json")
+        value = (
+            creds.get({"FB_PAGE_ID": "page_id", "FB_PAGE_TOKEN": "page_token"}[name])
+            or value
+        )
     if not value:
         raise ValueError("Set " + name + " before using this command.")
     return value
@@ -251,7 +261,20 @@ def publish(episode, path, platform, public, kids):
         )
         return
     video, meta = checked_video(episode)
-    if platform == "facebook" and meta.get("format") == "1280x720/24fps":
+    page_video = (
+        platform == "facebook"
+        and meta.get("format") == "1280x720/24fps"
+        and (
+            episode.get("channel", {}).get("delivery") == "video"
+            or meta["duration"] > 90
+        )
+        and not receipt.get("upload_path")
+    )
+    if (
+        platform == "facebook"
+        and meta.get("format") == "1280x720/24fps"
+        and not page_video
+    ):
         from .story import facebook_copy
 
         video, meta = facebook_copy(video, meta)
@@ -272,6 +295,8 @@ def publish(episode, path, platform, public, kids):
     session_file = SECRETS / (episode["id"] + "-youtube-session.json")
     if platform == "youtube":
         video_id = youtube(video, meta, receipt, checkpoint, public, kids, session_file)
+    elif page_video:
+        video_id = facebook_page_video(video, meta, receipt, checkpoint, public)
     else:
         video_id = facebook(video, meta, receipt, checkpoint, public)
     checkpoint(stage="submitted", id=video_id)
@@ -334,3 +359,82 @@ def insights(episode, path, platform):
     }
     save(path, episode)
     print(json.dumps(episode["feedback"][platform], indent=2))
+
+
+def facebook_page_video(video, meta, receipt, checkpoint, public):
+    """Publish the widescreen master through Meta's Page Video API."""
+    from .desk_accounts import fb_creds, graph
+
+    creds = fb_creds()
+    app = os.getenv("FB_APP_ID")
+    user = creds["user_token"]
+    page = creds["page_id"]
+    if not (app and user and page and creds["page_token"]):
+        raise ValueError(
+            "Connect your Facebook Page with Facebook Login for full-length video uploads."
+        )
+    if receipt.get("stage") == "posting_page":
+        raise ValueError(
+            "Meta may already have accepted this video. Check the Page before attempting another submission."
+        )
+    root = graph()
+    auth = {"Authorization": "OAuth " + user}
+    size = video.stat().st_size
+    if not receipt.get("upload_session"):
+        init = api(
+            requests.post(
+                f"{root}/{app}/uploads",
+                params={
+                    "file_name": video.name,
+                    "file_length": size,
+                    "file_type": "video/mp4",
+                },
+                headers=auth,
+                timeout=30,
+            )
+        )
+        checkpoint(stage="transferring_page", upload_session=init["id"])
+    session = receipt["upload_session"]
+    if (
+        not isinstance(session, str)
+        or not session.startswith("upload:")
+        or "/" in session
+    ):
+        raise ValueError("Meta returned an invalid file session.")
+    if not receipt.get("file_handle"):
+        status = api(requests.get(f"{root}/{session}", headers=auth, timeout=30))
+        offset = int(status.get("file_offset", 0))
+        if not 0 <= offset < size:
+            raise ValueError(
+                "Meta file session has expired or completed without a handle. Check your Page upload."
+            )
+        with video.open("rb") as stream:
+            stream.seek(offset)
+            answer = api(
+                requests.post(
+                    f"{root}/{session}",
+                    data=stream,
+                    headers={
+                        **auth,
+                        "file_offset": str(offset),
+                        "Content-Type": "application/octet-stream",
+                    },
+                    timeout=(10, 600),
+                )
+            )
+        checkpoint(stage="page_uploaded", file_handle=answer["h"])
+    checkpoint(stage="posting_page")
+    res = requests.post(
+        f"https://graph-video.facebook.com/{os.getenv('FB_GRAPH_VERSION', 'v27.0')}/{page}/videos",
+        headers={"Authorization": "Bearer " + creds["page_token"]},
+        data={
+            "title": meta["title"],
+            "description": meta["description"],
+            "published": "true" if public else "false",
+            "fbuploader_video_file_chunk": receipt["file_handle"],
+        },
+        timeout=(10, 120),
+    )
+    if 400 <= res.status_code < 500:
+        checkpoint(stage="page_uploaded")
+    return api(res)["id"]

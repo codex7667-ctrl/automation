@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#152823" />
+    <title>Small Sky Studio · Topic desk</title>
+    <link rel="stylesheet" href="/static/desk.css" />
+    <script defer src="/static/desk.js"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <aside>
+        <a class="brand" href="#discover" aria-label="Small Sky Studio home"
+          ><i class="logomark" aria-hidden="true"><b></b><b></b><b></b></i
+          ><span>Small Sky<strong>Video studio</strong></span></a
+        >
+        <nav aria-label="Workspace">
+          <a href="#discover" data-nav="discover"><i>◈</i>Topic desk</a
+          ><a href="#production" data-nav="production"
+            ><i>▥</i>Production <b id="navcount"></b></a
+          ><a href="#library" data-nav="library"><i>▤</i>Video library</a>
+          <hr />
+          <a href="#models" data-nav="models"><i>⌘</i>Models</a
+          ><a href="#channels" data-nav="channels"><i>⇄</i>Channels</a>
+        </nav>
+        <div class="railfoot">
+          <span class="dot"></span>
+          <div>Private workspace<small>GitHub Codespaces</small></div>
+        </div>
+      </aside>
+      <main>
+        <header class="top">
+          <div>
+            <span class="crumb">Workspace</span><span class="slash">/</span
+            ><b id="place">Topic desk</b>
+          </div>
+          <span class="health" id="health"
+            ><span class="dot"></span>Connecting</span
+          >
+        </header>
+        <div id="notice" role="status" hidden></div>
+        <div id="view" aria-live="off"><h1>Opening your studio…</h1></div>
+      </main>
+    </div>
+    <dialog id="dialog"><div id="modal"></div></dialog>
+  </body>
+</html>

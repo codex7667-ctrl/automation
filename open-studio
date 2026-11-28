@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+port="${STUDIO_DESK_PORT:-8787}"
+mkdir -p memory/desk
+if ! .venv/bin/python -c 'import flask' 2>/dev/null; then
+  .venv/bin/python -m pip install -r requirements.txt
+fi
+if command -v ollama >/dev/null && ! curl -fsS --max-time 2 "${OLLAMA_URL:-http://127.0.0.1:11434}/api/tags" >/dev/null 2>&1 && [[ -z "${OLLAMA_URL:-}" ]]; then
+  nohup ollama serve >memory/desk/ollama.log 2>&1 </dev/null &
+fi
+if ! curl -fsS --max-time 2 "http://127.0.0.1:$port/" >/dev/null 2>&1; then
+  nohup .venv/bin/python -m studio.dashboard >memory/desk/server.log 2>&1 </dev/null &
+fi
+for i in {1..20}; do
+  if curl -fsS --max-time 3 "http://127.0.0.1:$port/" >/dev/null 2>&1; then
+    if [[ -n "${CODESPACE_NAME:-}" ]]; then
+      echo "Open https://${CODESPACE_NAME}-$port.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}/"
+    else
+      echo "Open http://127.0.0.1:$port/"
+    fi
+    exit 0
+  fi
+  sleep 1
+done
+echo 'Open memory/desk/server.log for the startup error.' >&2
+exit 1

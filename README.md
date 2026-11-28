@@ -1,8 +1,22 @@
 # Personal video studio
 
-Make illustrated documentaries in your GitHub Codespace. The studio discovers a subject, writes an outline and narration, produces an English voiceover, and edits a widescreen MP4. It holds a picture while the narrator develops one idea, then cuts on the next beat. YouTube receives the widescreen cut. The Facebook Reels uploader makes a portrait version with the entire composition visible.
+Make illustrated documentaries and Shorts from a private dashboard in GitHub Codespaces. The studio turns a selected source into a script, a consistent series of illustrated scenes, a neural voiceover, captions and a finished MP4.
 
-## Make a video
+## Open the dashboard
+
+Open this repository in your Codespace. The dashboard starts with the workspace. In the **Ports** tab open **Small Sky Studio** on port **8787** and keep its visibility private. To start it again, run `./open-studio` in the Codespace terminal.
+
+1. Open **Topic desk**. Refresh or filter the board for world affairs, world history, Indian history, culture or religion. Each suggestion links to its research source. Opportunity uses source freshness, research depth, topic fit and available Wikipedia readership. Select **My RPM** to rank by your own eligible channel results once analytics are available. Revenue is in USD per thousand views for videos or engaged views for Shorts, grouped by category and format across your studio uploads over the last 28 days. [YouTube revenue metrics](https://support.google.com/youtube/answer/9314357)
+2. Select **Plan this video** and choose **Short** for four illustrated scenes in portrait, or **Video** for 12, 24, 40 or 60 illustrated scenes in widescreen. Running time follows the narration. Select **Queue build**. The writer, illustrator, narrator and editor take over from there.
+3. Open **Production** to follow the current stage and scene counts. A stopped build shows the issue and offers a retry. The queue, script and generated assets are saved in the workspace. **Video library** lets you watch, download and upload completed episodes.
+4. Open **Models** to see local writers, configured providers, quota cooldowns, the narrator and the illustrator. The next available writer receives the same source, format and saved scenes on a handoff. A fresh Codespace needs an available writer. Configure a supported provider or install the local writing models described below.
+5. Open **Channels** once to link your own accounts. For YouTube, create a Google Web application OAuth client and add the client configuration as a Codespaces secret named `YOUTUBE_CLIENT_JSON`. For a Facebook Page, add `FB_APP_ID` and `FB_APP_SECRET`. Register the exact redirect address shown in each channel card with the provider. Restart the Codespace after changing secrets, then finish the sign-in and choose your Page. Revenue analytics is an optional YouTube permission. [Google OAuth](https://developers.google.com/identity/protocols/oauth2/web-server) · [Meta Page video publishing](https://developers.facebook.com/documentation/video-api/guides/publishing)
+
+The initial upload selection is empty. Upload one completed video from the library, select a destination for an individual build, or save upload destinations under **Channels** for automatic delivery after future builds. YouTube defaults to private and Facebook to unpublished. Facebook full videos require the Facebook Login connection with an eligible Page. Platform account permissions and app restrictions apply.
+
+The dashboard runs while the Codespace is awake and resumes its saved queue when it restarts. Private credentials, generated media and job records stay out of Git. GitHub stores the studio code. Stopping the Codespace preserves its files, while deleting it removes those private working files. Compute and storage use your [GitHub Codespaces allowance](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces).
+
+## Make a video from the terminal
 
 Run one command in the Codespace terminal.
 

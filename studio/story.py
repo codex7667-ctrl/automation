@@ -10,7 +10,7 @@ import wave
 from pathlib import Path
 
 from filelock import FileLock
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageFilter
 
 from . import archive, narrator
 from .project import MEMORY, ROOT, save
@@ -156,7 +156,7 @@ def artwork_views(image, frames, edits=None):
         yield start, end - start, panel
 
 
-def render_story(episode, dest, ffmpeg):
+def render_story(episode, dest, ffmpeg, progress=None):
     voice = episode["channel"].get("voice", "M1")
     scenes = episode["scenes"]
     if not scenes or any(not s.get("picture", "").strip() for s in scenes):
@@ -168,6 +168,8 @@ def render_story(episode, dest, ffmpeg):
         raise ValueError(
             "The source artworks field must be a list of Wikimedia Commons file titles."
         )
+    if progress:
+        progress("Preparing tools")
     ensure_story_tools(len(plates) < len(scenes) or not all(plates[: len(scenes)]))
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         work = Path(tmp)
@@ -177,6 +179,8 @@ def render_story(episode, dest, ffmpeg):
         with wave.open(str(work / "narration.wav"), "wb") as track:
             track.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
             for i, scene in enumerate(scenes):
+                if progress:
+                    progress(f"Narrating scene {i + 1} of {len(scenes)}")
                 audio = voice_asset(scene["narration"], voice)
                 pcm = subprocess.check_output(
                     cmd
@@ -207,6 +211,8 @@ def render_story(episode, dest, ffmpeg):
                         )
                     )
                 plate = plates[i] if i < len(plates) else ""
+                if progress:
+                    progress(f"Illustrating scene {i + 1} of {len(scenes)}")
                 if plate:
                     pic = cache_file(
                         "archive",
@@ -216,12 +222,28 @@ def render_story(episode, dest, ffmpeg):
                     )
                 else:
                     pic = picture_asset(scene)
+                if progress:
+                    progress(f"Editing scene {i + 1} of {len(scenes)}")
                 cuts = []
                 with Image.open(pic) as im:
                     for start, length, panel in artwork_views(
                         im, frames, scene.get("art_edits")
                     ):
                         cuts.append(offset + start)
+                        if episode["channel"].get("delivery") == "short":
+                            back = (
+                                ImageOps.fit(panel, (90, 160))
+                                .filter(ImageFilter.GaussianBlur(5))
+                                .resize((720, 1280))
+                            )
+                            front = ImageOps.contain(
+                                panel, (720, 1280), method=Image.Resampling.LANCZOS
+                            )
+                            back.paste(
+                                front,
+                                ((720 - front.width) // 2, (1280 - front.height) // 2),
+                            )
+                            panel = back
                         panel.save(work / "panel.png")
                         if i == 0 and start == 0:
                             panel.save(work / "cover.jpg", quality=94)
@@ -275,6 +297,8 @@ def render_story(episode, dest, ffmpeg):
                     }
                 )
                 offset += frames
+        if progress:
+            progress("Assembling video, voice and captions")
         (work / "captions.srt").write_text(chr(10).join(srt), encoding="utf-8")
         (work / "shots.txt").write_text(chr(10).join(segments) + chr(10))
         subprocess.run(
@@ -345,7 +369,9 @@ def render_story(episode, dest, ffmpeg):
                     ]
                 ),
                 "duration": round(offset / FPS, 3),
-                "format": "1280x720/24fps",
+                "format": "720x1280/24fps"
+                if episode["channel"].get("delivery") == "short"
+                else "1280x720/24fps",
                 "episode_hash": fingerprint(episode),
                 "video_hash": digest,
             },

@@ -115,7 +115,7 @@ def fingerprint(episode):
     return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
 
 
-def render(episode):
+def render(episode, progress=None):
     if "plan" not in episode or len(episode["scenes"]) != len(
         episode["channel"]["beats"]
     ):
@@ -128,7 +128,7 @@ def render(episode):
     if episode["channel"].get("format") == "illustrated-story":
         from .story import render_story
 
-        return render_story(episode, dest, ffmpeg)
+        return render_story(episode, dest, ffmpeg, progress=progress)
     with tempfile.TemporaryDirectory(dir=dest) as work:
         work = Path(work)
         timings, srt = [], []
