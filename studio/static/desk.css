@@ -448,9 +448,9 @@ small,
   display: block;
   width: 100%;
   aspect-ratio: 16/9;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 5px;
-  background: #d7ded1;
+  background: var(--ink);
 }
 .card h3 {
   margin-top: 8px;
