@@ -11,7 +11,7 @@ Run one command in the Codespace terminal.
 | `./make-video --demo-history` | A prepared 38-second Roman bridge documentary with four historical artworks and neural narration. It requires no writing or illustration model. |
 | `./make-video --history --scenes 6` | Find an unused topic from the US National Archives or Library of Congress, write the story, generate original illustrations and edit the film. |
 | `./make-video --source examples/roman-aqueduct.json --scenes 4` | Write your own version from the included source notes and use the supplied historical plates. |
-| `./make-video --demo-story` | Render a prepared Apollo 17 script with six newly generated illustrations. |
+| `./make-video --demo-story` | Render a prepared Apollo 17 script with three original illustrations and three public-domain NASA mission images, including the actual liftoff. |
 | `./make-video` | Use the feeds in your channel settings. The starter channel covers science. |
 
 For a faster source-to-video run, add `--narrate-outline`. The writer creates a source-based outline and the studio narrates those lines directly. Choose 4–96 scenes for a new illustrated film. Actual running time follows the spoken lines. For long episodes, supply enough research for a distinct fact or event at every cut. Set `"voice": "F1"` or `"voice": "M1"` in `channel.json` for new episodes. Existing episodes retain their original narrator. For the earlier stick-figure renderer, pass `--format vertical`.
