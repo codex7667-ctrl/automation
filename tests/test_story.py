@@ -80,6 +80,83 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(episode["writers"], ["first", "second", "first", "first"])
         self.assertEqual([s["picture"] for s in episode["scenes"]], pictures)
 
+    def test_resume_repairs_duplicate_assignments_and_preserves_good_checkpoints(self):
+        from studio.project import read, save
+        from studio.writers import outline_scene, template_text
+
+        facts = [
+            "Workers fired the clay bricks in a kiln.",
+            "Caravans carried pepper between the two ports.",
+            "Stone cisterns caught the winter rainfall.",
+            "Market stalls lined the eastern entrance.",
+            "A painted inscription recorded the town charter.",
+        ]
+        channel = story_channel({}, 4)
+        channel["example"] = "An unrelated sentence about a console."
+        label = channel["beats"][1] + ": "
+        episode = {
+            "channel": channel,
+            "source": {"title": "The port", "notes": " ".join(facts)},
+            "history": [],
+            "scenes": [],
+            "writers": ["planner"],
+            "plan": {
+                "outline": [facts[0], label + facts[0], facts[0], channel["example"]]
+            },
+        }
+        good = outline_scene(episode, 0)
+        episode["scenes"].append(good)
+        episode["writers"].append("writer")
+        episode["scenes"].append({**good, "narration": label + facts[0]})
+        episode["writers"].append("saved-outline")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "draft.json"
+            save(path, episode)
+            original = read(path)
+            write_episode(episode, path, Router([]), use_outline=True)
+            self.assertEqual(
+                read(path.with_suffix(".before-outline-repair.bak")), original
+            )
+            self.assertEqual(episode["scenes"][0], good)
+            self.assertEqual(len({s["narration"] for s in episode["scenes"]}), 4)
+            self.assertTrue(
+                all(
+                    s["evidence"] in facts
+                    and not template_text(s["narration"], channel)
+                    for s in episode["scenes"]
+                )
+            )
+            self.assertEqual(episode["writers"][1:3], ["writer", "source-recovery"])
+            # Reopen after scene three was checkpointed, with the new assignments already persisted.
+            partial = read(path)
+            partial["scenes"].pop()
+            partial["writers"].pop()
+            save(path, partial)
+            write_episode(partial, path, Router([]), use_outline=True)
+            self.assertEqual(partial, episode)
+            self.assertEqual(
+                read(path.with_suffix(".before-outline-repair.bak")), original
+            )
+
+    def test_insufficient_research_does_not_partially_change_a_draft(self):
+        from studio.project import read, save
+
+        fact = "A stone bridge linked both banks of the river."
+        episode = {
+            "channel": story_channel({}, 4),
+            "source": {"notes": fact},
+            "history": [],
+            "scenes": [],
+            "writers": ["writer"],
+            "plan": {"outline": [fact] * 4},
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "draft.json"
+            save(path, episode)
+            with self.assertRaisesRegex(ValueError, "unused, distinct"):
+                write_episode(episode, path, Router([]), use_outline=True)
+            self.assertEqual(read(path), episode)
+
     @unittest.skipUnless(
         shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg"
     )

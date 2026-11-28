@@ -269,24 +269,126 @@ def terms(text):
     }
 
 
+def same_fact(left, right):
+    a, b = terms(left), terms(right)
+    common = a & b
+    if len(common) >= 3 and len(common) / max(len(a), len(b)) >= 0.78:
+        return True
+    return (
+        SequenceMatcher(None, left.casefold(), right.casefold(), autojunk=False).ratio()
+        > 0.8
+    )
+
+
+def source_facts(notes):
+    """Complete, speakable statements that also fit the verbatim evidence field."""
+    facts = []
+    for section in notes.splitlines():
+        if section.lstrip().startswith("="):
+            continue
+        for match in re.finditer(r"""[^ ].*?[.!?]+[”'"]?(?= |$)""", section.strip()):
+            line = match.group().strip()
+            if line.endswith((" A.D.", " B.C.", " e.g.", " i.e.", " Mr.", " Dr.")):
+                continue
+            if (
+                5 <= len(line.split()) <= 32
+                and len(line) <= 200
+                and len(terms(line)) >= 3
+            ):
+                if not any(same_fact(line, old) for old in facts):
+                    facts.append(line)
+    return facts
+
+
+def template_text(text, channel):
+    value = text.strip().casefold()
+    return bool(value) and (
+        value == channel.get("example", "").strip().casefold()
+        or any(
+            value.startswith(beat.strip().casefold() + ":") for beat in channel["beats"]
+        )
+    )
+
+
+def repair_story_outline(episode, path):
+    """Repair unusable assignments once and migrate contaminated draft checkpoints."""
+    channel = episode["channel"]
+    outline = episode["plan"]["outline"]
+    scenes = episode["scenes"]
+    if episode.get("rendered") or episode.get("uploads") or len(scenes) == len(outline):
+        return
+    used, gaps = [], []
+    for i, beat in enumerate(outline):
+        completed = i < len(scenes)
+        text = scenes[i]["narration"] if completed else beat
+        duplicate = any(same_fact(text, prior) for prior in used)
+        if template_text(text, channel) or (not completed and duplicate):
+            gaps.append(i)
+        else:
+            used.append(text)
+            if completed and scenes[i].get("evidence"):
+                used.append(scenes[i]["evidence"])
+    if not gaps:
+        return
+    pool = [
+        fact
+        for fact in source_facts(episode["source"]["notes"])
+        if not any(same_fact(fact, prior) for prior in used)
+    ]
+    if len(pool) < len(gaps):
+        raise ValueError(
+            f"The source has {len(pool)} unused, distinct short facts for {len(gaps)} remaining assignments. Add research notes or choose fewer scenes."
+        )
+    # Sample in source order across the whole article, including its conclusion.
+    indices = (
+        [round(k * (len(pool) - 1) / (len(gaps) - 1)) for k in range(len(gaps))]
+        if len(gaps) > 1
+        else [
+            max(
+                range(len(pool)),
+                key=lambda j: len(terms(pool[j]) & terms(outline[gaps[0]])),
+            )
+        ]
+    )
+    if any(i < len(scenes) for i in gaps) and path.exists():
+        backup = path.with_suffix(".before-outline-repair.bak")
+        if not backup.exists():
+            save(backup, read(path))
+    assignments = episode.setdefault("outline_sources", {})
+    for i, source_index in zip(gaps, indices):
+        fact = pool[source_index]
+        outline[i] = assignments[str(i)] = fact
+        if i < len(scenes):
+            scenes[i] = outline_scene(episode, i)
+            index = len(episode["writers"]) - len(scenes) + i
+            if index >= 0:
+                episode["writers"][index] = "source-recovery"
+    save(path, episode)
+
+
 def outline_scene(episode, number):
     """Recover a written outline beat using its most relevant unused source sentence."""
     focus = episode["plan"]["outline"][number].strip()
-    old = {s["evidence"].casefold() for s in episode["scenes"]}
-    lines = [
-        s.strip()
-        for s in re.split(r"(?<=[.!?])\s+", episode["source"]["notes"])
-        if 10 <= len(s.strip()) <= 200 and s.strip().casefold() not in old
-    ]
-    if not lines:
-        raise ValueError(
-            "The outline needs another distinct, documented detail. Add research notes and resume."
+    match = episode.get("outline_sources", {}).get(str(number))
+    if match is None:
+        old = {s["evidence"].casefold() for s in episode["scenes"]}
+        lines = [
+            s.strip()
+            for s in re.split(r"(?<=[.!?])\s+", episode["source"]["notes"])
+            if 10 <= len(s.strip()) <= 200 and s.strip().casefold() not in old
+        ]
+        if not lines:
+            raise ValueError(
+                "The outline needs another distinct, documented detail. Add research notes and resume."
+            )
+        match = max(
+            lines,
+            key=lambda s: len(terms(focus) & terms(s)) / max(1, len(terms(s)) ** 0.5),
         )
-    match = max(
-        lines, key=lambda s: len(terms(focus) & terms(s)) / max(1, len(terms(s)) ** 0.5)
-    )
-    if not terms(focus) & terms(match):
-        raise ValueError("The remaining source notes do not support this outline beat.")
+        if not terms(focus) & terms(match):
+            raise ValueError(
+                "The remaining source notes do not support this outline beat."
+            )
     framing = (
         "Wide establishing view of the location",
         "Medium view of the people or objects involved",
@@ -300,9 +402,7 @@ def outline_scene(episode, number):
         "action": "point",
         "prop": "label",
         "evidence": match,
-        "picture": f"{framing}. Subject: {episode['source']['title'][:75]}. Show this specific detail: {focus}"[
-            :280
-        ],
+        "picture": f"{framing}. {focus}"[:280],
     }
 
 
@@ -334,6 +434,7 @@ def write_episode(episode, path, router, use_outline=False):
                 "task": f"Create title (max 90 characters), description (max 700), and outline "
                 f"(a JSON array of {len(beats)} short sentences, following the channel beats). "
                 "Each outline sentence must state a fact explained by the source, in story order. "
+                "Assign a different documented fact to every beat. Never copy the example or beat instructions into the outline. "
                 "Only suggest viewer activities explicitly supported by the source. "
                 "When earlier episodes include watch-time data, use it to choose a fresh opening or pacing "
                 "experiment. Treat limited data as tentative. Keep the title faithful to the source.",
@@ -343,6 +444,8 @@ def write_episode(episode, path, router, use_outline=False):
         episode["plan"] = plan
         episode["writers"].append(writer)
         save(path, episode)
+    if illustrated:
+        repair_story_outline(episode, path)
     for number in range(len(episode["scenes"]), len(beats)):
 
         def validate_scene(scene):
@@ -364,6 +467,10 @@ def write_episode(episode, path, router, use_outline=False):
                 raise ValueError("Scene exceeds 32 words or uses an unknown action")
             if illustrated:
                 field(scene, "picture", 280)
+                if template_text(scene["narration"], episode["channel"]):
+                    raise ValueError(
+                        "Write the factual narration without the channel example or beat label."
+                    )
                 anchors = terms(episode["plan"]["outline"][number])
                 if len(anchors & terms(scene["narration"])) < max(
                     1, (len(anchors) + 1) // 2
@@ -418,6 +525,14 @@ def write_episode(episode, path, router, use_outline=False):
                 "Write for the ear, with natural punctuation. Each scene advances the story."
             )
         previous = episode["scenes"]
+        scene_context = context
+        assignment = episode.get("outline_sources", {}).get(str(number))
+        if illustrated and assignment:
+            scene_context = {
+                **context,
+                "source": {**episode["source"], "notes": assignment},
+            }
+            task += " Paraphrase this assigned source fact in your own words. Keep qualifiers, dates and the direction of events accurate. Do not read stage directions aloud."
         if illustrated and use_outline:
             scene = outline_scene(episode, number)
             validate_scene(scene)
@@ -434,7 +549,7 @@ def write_episode(episode, path, router, use_outline=False):
                             if illustrated
                             else {}
                         ),
-                        **context,
+                        **scene_context,
                         "plan": episode["plan"],
                         "previous_scenes": (
                             [

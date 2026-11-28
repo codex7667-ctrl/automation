@@ -686,7 +686,7 @@ async function act(a, id, el) {
       note("Revenue sync complete.");
     } else if (a === "retry") {
       await api("retry", { job: id });
-      note("Queued from the saved checkpoint.");
+      note("");
     } else if (a === "build" || a === "send") {
       let p = options($("#modal"));
       if (a === "build")
