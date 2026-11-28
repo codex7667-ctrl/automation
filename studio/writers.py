@@ -259,7 +259,9 @@ def write_episode(episode, path, router):
             "narration (18 to 27 spoken words, at most 32), label (max 22 chars, names a visual subject), "
             f"action (point, walk, compare or trace), prop (one of {', '.join(PROPS)}; use label if none fit), "
             "evidence (a short exact excerpt from source.notes, "
-            "max 200 characters, supporting the narration). Avoid repeating earlier scenes."
+            "max 200 characters, supporting the narration). The viewer sees a 2D animation "
+            "of one drawn prop. Describe source photos as external images; only direct "
+            "the viewer to see details actually present in the animation. Avoid repeating earlier scenes."
         )
         scene, writer = router.write(
             {
