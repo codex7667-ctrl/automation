@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# Use the model saved in this Codespace after a stop/start.
+if command -v ollama >/dev/null && [[ -z ${OLLAMA_URL:-} ]]; then
+    if ! ollama list >/dev/null 2>&1; then
+        log=$(mktemp -t video-studio-ollama.XXXXXX)
+        nohup ollama serve </dev/null >"$log" 2>&1 &
+        for ((i=0; i<15; i++)); do
+            if ollama list >/dev/null 2>&1; then break; fi
+            sleep 1
+        done
+    fi
+    if [[ -z ${OLLAMA_MODEL:-} && -z ${OLLAMA_MODELS:-} ]]; then
+        installed=()
+        for model in qwen3:4b-instruct-2507-q4_K_M qwen2.5:1.5b; do
+            if ollama show "$model" >/dev/null 2>&1; then installed+=("$model"); fi
+        done
+        OLLAMA_MODELS=$(IFS=,; echo "${installed[*]}")
+        export OLLAMA_MODELS
+    fi
+fi
+exec .venv/bin/python -m studio create "$@"

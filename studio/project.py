@@ -54,6 +54,18 @@ def clean(value):
     return " ".join(" ".join(parser.words).split())
 
 
+def article_notes(title, text):
+    # NASA's APOD feed includes its navigation and credits around the article.
+    if title.startswith("APOD:") and "Explanation:" in text:
+        article = text.split("Explanation:", 1)[1]
+        article = re.split(r"Tomorrow['’]s picture:", article, maxsplit=1, flags=re.I)[
+            0
+        ].strip()
+        if len(article) >= 120:
+            return article
+    return text
+
+
 def feed_items(url):
     response = requests.get(
         url, headers={"User-Agent": "PersonalVideoStudio/1.0"}, timeout=(8, 25)
@@ -80,7 +92,11 @@ def feed_items(url):
             key=len,
         )
         if title and urlsplit(link).scheme in ("http", "https") and len(text) >= 120:
-            yield {"title": title, "url": link.strip(), "notes": text[:4500]}
+            yield {
+                "title": title,
+                "url": link.strip(),
+                "notes": article_notes(title, text)[:4500],
+            }
 
 
 def discover(channel):

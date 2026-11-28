@@ -21,6 +21,14 @@ python -m pip install -r requirements.txt
 python -m studio demo
 ```
 
+## Make a new video in Codespaces
+
+In a Codespace with an installed writer, run `./make-video`. This discovers a topic, writes and saves each scene, then renders the video with an offline voice. Open the printed MP4 in the Explorer. Run the command again after an interrupted script to continue from its saved scenes. Review the script against its source before using the publishing commands below.
+
+The animator draws each frame in Python at 24 frames per second. Each scene specifies an action and prop. Python draws the character, prop and captions at the current time, and FFmpeg combines the frames with the narration. Rendering uses the same character design and fonts across writers and has no image-generation API cost.
+
+For a fresh Codespace, configure a hosted writer as explained below, or install Ollama **inside the Codespace**, start `ollama serve`, and use another Codespace terminal to run `ollama pull qwen3:4b-instruct-2507-q4_K_M` and/or `ollama pull qwen2.5:1.5b`. The launcher starts Ollama again after a restart and uses whichever of these models are installed, larger first. Set `OLLAMA_MODELS` to a comma-separated list of installed names to choose your own order. Configured Gemini and Groq writers still run first. The two model downloads together use about 3.5 GB before other project storage. A stopped Codespace retains the downloads until the workspace is deleted.
+
 ## Create episodes on new subjects
 
 Edit `channel.json` to set your channel name, audience, style, scene structure and source feeds. The starter uses English science explainers and NASA's RSS feed. Configure one or more writers using Codespaces secrets or environment variables in the shell running the studio.
@@ -52,7 +60,9 @@ Git ignores your episode memory, generated output and credentials. To continue o
 
 ## Connect your publishing accounts
 
-**YouTube.** Enable the YouTube Data API v3 and YouTube Analytics API in your Google Cloud project. Configure the OAuth consent screen for your account, create a Desktop app OAuth client, and download it to `.secrets/youtube-client.json`. On your PC run `python -m studio youtube-login` and authorize your channel in the browser. Store the resulting token privately. [Google upload setup](https://developers.google.com/youtube/data/guides/uploading_a_video)
+**YouTube in Codespaces.** Enable the YouTube Data API v3 and YouTube Analytics API. Configure the Google consent screen and add your Google account as a test user if the app is in testing. Run `.venv/bin/python -m studio youtube-login` to see this Codespace's redirect URI. Create a Google OAuth client of type **Web application**, register that exact URI, then supply its JSON as a Codespaces secret named `YOUTUBE_CLIENT_JSON` or as the ignored file `.secrets/youtube-client.json`. After adding a Codespaces secret, restart the Codespace to load it. Run the login command again, forward port 8765 with **Private** visibility, and follow the Google link in the terminal while signed into this Codespace in the same browser. A new Codespace has a different callback address. [Google web OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server) · [GitHub private ports](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace)
+
+**YouTube on a personal PC.** Enable the YouTube Data API v3 and YouTube Analytics API in your Google Cloud project. Configure the OAuth consent screen for your account, create a Desktop app OAuth client, and download it to `.secrets/youtube-client.json`. On your PC run `python -m studio youtube-login` and authorize your channel in the browser. Store the resulting token privately. [Google upload setup](https://developers.google.com/youtube/data/guides/uploading_a_video)
 
 **Facebook.** Set `FB_PAGE_ID` and `FB_PAGE_TOKEN` using a Page access token for a user with the Create Content task. Publishing uses `pages_show_list`, `pages_read_engagement` and `pages_manage_posts`. Insights also require the Analyze task, `read_insights` and `pages_manage_engagement`. The adapter defaults to Graph v27.0. [Page Reels publishing](https://developers.facebook.com/documentation/video-api/guides/reels-publishing) · [Reels insights](https://developers.facebook.com/docs/graph-api/reference/video/video_insights/)
 

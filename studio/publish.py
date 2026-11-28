@@ -17,17 +17,29 @@ TOKEN = SECRETS / "youtube-token.json"
 
 
 def youtube_login():
-    from google_auth_oauthlib.flow import InstalledAppFlow
-
     client = SECRETS / "youtube-client.json"
-    if not client.exists():
-        raise ValueError(
-            "Save a Google desktop OAuth client as .secrets/youtube-client.json first."
-        )
-    flow = InstalledAppFlow.from_client_secrets_file(str(client), SCOPES)
-    creds = flow.run_local_server(port=0, access_type="offline", prompt="consent")
+    if os.getenv("CODESPACES") == "true":
+        from .cloud_login import authorize, redirect_uri
+
+        value = os.getenv("YOUTUBE_CLIENT_JSON")
+        if not value and not client.exists():
+            raise ValueError(
+                f"Register this redirect URI on a Google Web application client: {redirect_uri()} "
+                "Then set the YOUTUBE_CLIENT_JSON Codespaces secret or save .secrets/youtube-client.json."
+            )
+        config = json.loads(value) if value else read(client)
+        creds = authorize(config, SCOPES)
+    else:
+        from google_auth_oauthlib.flow import InstalledAppFlow
+
+        if not client.exists():
+            raise ValueError(
+                "Save a Google desktop OAuth client as .secrets/youtube-client.json first."
+            )
+        flow = InstalledAppFlow.from_client_secrets_file(str(client), SCOPES)
+        creds = flow.run_local_server(port=0, access_type="offline", prompt="consent")
     save(TOKEN, json.loads(creds.to_json()))
-    print("YouTube authorization saved on this computer.")
+    print("YouTube authorization saved.")
 
 
 def google_session():
@@ -35,9 +47,7 @@ def google_session():
     from google.oauth2.credentials import Credentials
 
     if not TOKEN.exists():
-        raise ValueError(
-            "Run python -m studio youtube-login on your own computer first."
-        )
+        raise ValueError("Run python -m studio youtube-login in this workspace first.")
     creds = Credentials.from_authorized_user_file(str(TOKEN), SCOPES)
     if not creds.valid:
         creds.refresh(Request())

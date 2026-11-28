@@ -175,6 +175,71 @@ def prop(draw, name, t, progress):
         draw.ellipse(
             (205 + int(progress * 35), 298, 230 + int(progress * 35), 323), fill=GOLD
         )
+    elif name == "rover":
+        # The wheel angle follows distance travelled so the wheels roll with the chassis.
+        distance = 78 * progress
+        x = int(x - 40 + distance)
+        ground = y + 54
+        draw.line((170, ground, 462, ground), fill=MUTED, width=2)
+        for cx in (x - 46, x + 46):
+            cy, radius = ground - 22, 22
+            draw.ellipse(
+                (cx - radius, cy - radius, cx + radius, cy + radius),
+                outline=PAPER,
+                width=4,
+            )
+            for spoke in range(6):
+                angle = spoke * math.tau / 6 + distance / radius
+                draw.line(
+                    (cx, cy, cx + 18 * math.cos(angle), cy + 18 * math.sin(angle)),
+                    fill=MUTED,
+                    width=2,
+                )
+        draw.polygon(
+            [(x - 65, y + 2), (x + 58, y + 2), (x + 48, y + 15), (x - 47, y + 15)],
+            fill=GOLD,
+        )
+        for seat in (x - 27, x + 5):
+            draw.line(
+                [(seat - 7, y - 24), (seat, y - 4), (seat + 15, y - 4)],
+                fill=PAPER,
+                width=5,
+            )
+        draw.line((x + 44, y, x + 44, y - 45), fill=MINT, width=3)
+        draw.rectangle((x + 32, y - 55, x + 53, y - 44), fill=MINT)
+        draw.polygon(
+            [(x + 53, y - 53), (x + 63, y - 57), (x + 63, y - 42), (x + 53, y - 46)],
+            fill=PAPER,
+        )
+    elif name == "lander":
+        draw.line((169, y + 70, 460, y + 70), fill=MUTED, width=2)
+        for side in (-1, 1):
+            foot = x + side * 78
+            draw.line(
+                [(x + side * 29, y + 16), (foot, y + 66), (foot + side * 11, y + 66)],
+                fill=PAPER,
+                width=4,
+            )
+        draw.polygon(
+            [(x - 41, y + 6), (x + 41, y + 6), (x + 32, y + 34), (x - 31, y + 34)],
+            fill=GOLD,
+        )
+        lift = int(56 * progress**2)
+        top = y - lift
+        draw.polygon(
+            [
+                (x - 37, top + 4),
+                (x - 40, top - 25),
+                (x - 10, top - 51),
+                (x + 27, top - 44),
+                (x + 39, top + 4),
+            ],
+            fill=PAPER,
+        )
+        draw.polygon(
+            [(x - 23, top - 24), (x - 6, top - 38), (x - 3, top - 15)], fill=INK
+        )
+        draw.line((x + 14, top - 43, x + 23, top - 67), fill=MINT, width=3)
     elif name == "satellite":
         x += int(math.sin(t) * 13)
         for step in (-1, 1):
