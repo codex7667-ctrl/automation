@@ -122,6 +122,40 @@ def ensure_story_tools(needs_image_model=True):
         )
 
 
+def artwork_views(image, frames, edits=None):
+    """Compose timed views from a single still. Each cut starts at a fraction of its voice take."""
+    image = image.convert("RGB")
+    edits = edits if edits is not None else [{"at": 0, "frame": "fill"}]
+    if not edits or edits[0]["at"] != 0:
+        raise ValueError("The first artwork view must start at zero.")
+    starts = [round(float(edit["at"]) * frames) for edit in edits] + [frames]
+    if any(end <= start for start, end in zip(starts, starts[1:])):
+        raise ValueError("Artwork cut positions must increase and fit within the shot.")
+    size = (1280, 720)
+    for edit, start, end in zip(edits, starts, starts[1:]):
+        framing = edit["frame"]
+        if framing == "whole":
+            art = ImageOps.contain(image, size, method=Image.Resampling.LANCZOS)
+            panel = Image.new("RGB", size, (25, 34, 38))
+            panel.paste(art, ((size[0] - art.width) // 2, (size[1] - art.height) // 2))
+        elif framing == "fill":
+            panel = ImageOps.fit(image, size, method=Image.Resampling.LANCZOS)
+        else:
+            x, y, scale = framing
+            if not (0 <= x <= 1 and 0 <= y <= 1 and 0 < scale <= 1):
+                raise ValueError(
+                    "Art detail needs a normalized center and a positive scale up to one."
+                )
+            w = min(image.width, image.height * 16 / 9) * scale
+            h = w * 9 / 16
+            left = min(max(0, image.width * x - w / 2), image.width - w)
+            top = min(max(0, image.height * y - h / 2), image.height - h)
+            panel = image.resize(
+                size, Image.Resampling.LANCZOS, box=(left, top, left + w, top + h)
+            )
+        yield start, end - start, panel
+
+
 def render_story(episode, dest, ffmpeg):
     voice = episode["channel"].get("voice", "M1")
     scenes = episode["scenes"]
@@ -182,50 +216,53 @@ def render_story(episode, dest, ffmpeg):
                     )
                 else:
                     pic = picture_asset(scene)
+                cuts = []
                 with Image.open(pic) as im:
-                    panel = ImageOps.fit(
-                        im.convert("RGB"), (1280, 720), method=Image.Resampling.LANCZOS
-                    )
-                    panel.save(work / "panel.png")
-                    if i == 0:
-                        panel.save(work / "cover.jpg", quality=94)
-                segment = f"shot-{i:04d}.mp4"
-                subprocess.run(
-                    cmd
-                    + [
-                        "-loop",
-                        "1",
-                        "-framerate",
-                        str(FPS),
-                        "-i",
-                        "panel.png",
-                        "-frames:v",
-                        str(frames),
-                        "-an",
-                        "-c:v",
-                        "libx264",
-                        "-tune",
-                        "stillimage",
-                        "-preset",
-                        "veryfast",
-                        "-crf",
-                        "18",
-                        "-threads",
-                        "2",
-                        "-pix_fmt",
-                        "yuv420p",
-                        "-video_track_timescale",
-                        "24000",
-                        segment,
-                    ],
-                    cwd=work,
-                    check=True,
-                )
-                segments.append("file " + segment)
+                    for start, length, panel in artwork_views(
+                        im, frames, scene.get("art_edits")
+                    ):
+                        cuts.append(offset + start)
+                        panel.save(work / "panel.png")
+                        if i == 0 and start == 0:
+                            panel.save(work / "cover.jpg", quality=94)
+                        segment = f"shot-{i:04d}-{start:06d}.mp4"
+                        subprocess.run(
+                            cmd
+                            + [
+                                "-loop",
+                                "1",
+                                "-framerate",
+                                str(FPS),
+                                "-i",
+                                "panel.png",
+                                "-frames:v",
+                                str(length),
+                                "-an",
+                                "-c:v",
+                                "libx264",
+                                "-tune",
+                                "stillimage",
+                                "-preset",
+                                "veryfast",
+                                "-crf",
+                                "18",
+                                "-threads",
+                                "2",
+                                "-pix_fmt",
+                                "yuv420p",
+                                "-video_track_timescale",
+                                "24000",
+                                segment,
+                            ],
+                            cwd=work,
+                            check=True,
+                        )
+                        segments.append("file " + segment)
                 timeline.append(
                     {
                         "heading": scene["heading"],
                         "start_frame": offset,
+                        "cut_frames": cuts,
                         "frames": frames,
                         "image_prompt": scene["picture"],
                         "picture_file": pic.name,
