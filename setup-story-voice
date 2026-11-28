@@ -11,3 +11,4 @@ if ! "$python" -c 'import numpy, onnxruntime' >/dev/null 2>&1; then
     fi
 fi
 "$python" -m studio.narrator --setup
+bash ./setup-speech-check

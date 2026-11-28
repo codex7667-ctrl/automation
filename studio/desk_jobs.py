@@ -1,5 +1,6 @@
 """Persistent, single-worker production queue for the private Codespace."""
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -81,12 +82,45 @@ def targets(values):
     return list(dict.fromkeys(values))
 
 
-def start(item, fmt, count, platforms, public, kids):
+def voice_settings(mapping, voice):
+    if (
+        not isinstance(mapping, dict)
+        or len(mapping) > 30
+        or not all(
+            isinstance(k, str)
+            and isinstance(v, str)
+            and 0 < len(k.strip()) <= 70
+            and 0 < len(v.strip()) <= 90
+            for k, v in mapping.items()
+        )
+    ):
+        raise ValueError("Enter a name and its spoken spelling on each line.")
+    if voice not in (None, "M1", "F1"):
+        raise ValueError("Choose one of the two studio voices.")
+    return {k.strip(): v.strip() for k, v in mapping.items()}
+
+
+def start(
+    item,
+    fmt,
+    count,
+    platforms,
+    public,
+    kids,
+    source_notes=False,
+    voice=None,
+    pronunciations=None,
+):
     if fmt not in ("short", "video") or count not in (
         [4] if fmt == "short" else [12, 24, 40, 60]
     ):
         raise ValueError("Choose a supported format and length.")
     channel = story_channel(read(ROOT / "channel.json"), count)
+    spoken = voice_settings({} if pronunciations is None else pronunciations, voice)
+    if voice:
+        channel["voice"] = voice
+    if spoken:
+        channel["pronunciations"] = {**channel.get("pronunciations", {}), **spoken}
     channel.update(
         delivery=fmt,
         series=item["category"],
@@ -103,6 +137,13 @@ def start(item, fmt, count, platforms, public, kids):
     with FileLock(str(DESK / "create.lock"), timeout=8):
         ep = new_episode(source, channel)
         ep["id"] += f"-{fmt}-{count}"
+        if source_notes:
+            ep["id"] += "-notes"
+        if voice or spoken:
+            settings = json.dumps(
+                [channel["voice"], channel.get("pronunciations", {})], sort_keys=True
+            )
+            ep["id"] += "-" + hashlib.sha256(settings.encode()).hexdigest()[:10]
         p = episode_path(ep["id"])
         if not p.exists():
             save(p, ep)
@@ -115,7 +156,12 @@ def start(item, fmt, count, platforms, public, kids):
         return enqueue(
             ep["id"],
             "build",
-            {"targets": targets(platforms), "public": public, "kids": kids},
+            {
+                "targets": targets(platforms),
+                "public": public,
+                "kids": kids,
+                "source_notes": source_notes,
+            },
         )
 
 
@@ -243,6 +289,7 @@ def run(job):
                 ep,
                 p,
                 Router(names=route, cooldown_path=OUTPUT / "provider-cooldowns.json"),
+                **({"use_outline": True} if opts.get("source_notes") else {}),
             )
             mark(key, "running", "Rendering")
             render(

@@ -10,7 +10,7 @@ import wave
 from pathlib import Path
 
 from filelock import FileLock
-from PIL import Image, ImageOps, ImageFilter
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from . import archive, narrator
 from .project import MEMORY, ROOT, save
@@ -20,9 +20,8 @@ ILLUSTRATOR = ROOT / "memory" / "illustrator"
 PORTABLE = ILLUSTRATOR / "portable" / "sd-cli"
 MODEL = ILLUSTRATOR / "dreamshaper.safetensors"
 ART_DIRECTION = (
-    "Wide single-panel editorial comic illustration, ink outlines, matte gouache colors, "
-    "warm ochre highlights, slate blue shadows, expressive silhouettes, detailed setting, "
-    "strong focal point, simple shapes, cinematic composition, no lettering. "
+    "Flat 2D cartoon, bold black ink outlines, simple expressive shapes, cel shading, "
+    "ochre and teal accents, clean illustrated background, one clear subject, no lettering."
 )
 
 
@@ -40,48 +39,66 @@ def cache_file(kind, settings, extension, create):
     return target
 
 
-def voice_asset(text, voice):
+def voice_asset(text, voice, pronunciations=None):
+    spoken = narrator.spoken_text(text, pronunciations)
     return cache_file(
         "speech",
-        ["supertonic3-v1", text, voice, 8, 1.02],
+        ["supertonic3-checked-v2", text, spoken, voice],
         ".wav",
-        lambda p: narrator.narrate(text, p, voice),
+        lambda path: narrator.narrate(spoken, path, voice, original=text),
     )
 
 
-def picture_asset(scene):
-    prompt = ART_DIRECTION + scene["picture"]
-    seed = int(hashlib.sha256(prompt.encode()).hexdigest()[:8], 16) % 2147483647
+def picture_settings(scene, episode, index):
+    short = episode["channel"].get("delivery") == "short"
+    width, height = (448, 768) if short else (768, 448)
+    source = episode["source"]
+    setting = source.get("visual_setting") or source["title"]
+    framing = (
+        "establishing view",
+        "medium shot",
+        "detail view",
+        "environmental portrait",
+    )[index % 4]
+    orientation = "vertical composition" if short else "widescreen composition"
+    prompt = f"Flat ink cartoon of {scene['picture'].strip()}. {ART_DIRECTION} {framing}, {orientation}. {setting[:120]}."
+    seed = (
+        int(hashlib.sha256((setting + ART_DIRECTION).encode()).hexdigest()[:8], 16)
+        % 2147483647
+    )
+    return prompt, seed, width, height
+
+
+def picture_asset(scene, episode, index):
+    prompt, seed, width, height = picture_settings(scene, episode, index)
+    negative = "photograph, 3D render, text, letters, captions, watermark, collage, split panel, duplicate subjects"
+    steps = 7
 
     def generate(path):
         print("Illustrating: " + scene["heading"], flush=True)
+        default = (
+            PORTABLE if PORTABLE.is_file() else ILLUSTRATOR / "runtime/build/bin/sd-cli"
+        )
         args = [
-            str(
-                Path(
-                    os.environ.get(
-                        "STUDIO_SD_CLI",
-                        PORTABLE
-                        if PORTABLE.is_file()
-                        else ILLUSTRATOR / "runtime/build/bin/sd-cli",
-                    )
-                ).resolve()
-            ),
+            str(Path(os.environ.get("STUDIO_SD_CLI", default)).resolve()),
             "-m",
             str(MODEL),
             "-p",
             prompt,
+            "-n",
+            negative,
             "-W",
-            "512",
+            str(width),
             "-H",
-            "320",
+            str(height),
             "--mmap",
             "--type",
             "q4_0",
             "--vae-tiling",
             "--steps",
-            "4",
+            str(steps),
             "--cfg-scale",
-            "1",
+            "1.4",
             "--sampling-method",
             "lcm",
             "-t",
@@ -93,12 +110,16 @@ def picture_asset(scene):
         ]
         with FileLock(str(ILLUSTRATOR / "render.lock")):
             subprocess.run(args, check=True)
-        with Image.open(path) as image:
-            image.verify()
+        with Image.open(path) as panel:
+            low, high = panel.convert("L").getextrema()
+            if panel.size != (width, height) or high - low < 12:
+                raise ValueError(
+                    "The illustrator returned an empty or incorrectly sized panel."
+                )
 
     return cache_file(
         "panels",
-        ["dreamshaper8-lcm-q4-v1", prompt, seed, 512, 320, 4],
+        ["dreamshaper8-ink-v2", prompt, negative, seed, width, height, steps],
         ".png",
         generate,
     )
@@ -122,7 +143,7 @@ def ensure_story_tools(needs_image_model=True):
         )
 
 
-def artwork_views(image, frames, edits=None):
+def artwork_views(image, frames, edits=None, size=(1280, 720)):
     """Compose timed views from a single still. Each cut starts at a fraction of its voice take."""
     image = image.convert("RGB")
     edits = edits if edits is not None else [{"at": 0, "frame": "fill"}]
@@ -131,7 +152,7 @@ def artwork_views(image, frames, edits=None):
     starts = [round(float(edit["at"]) * frames) for edit in edits] + [frames]
     if any(end <= start for start, end in zip(starts, starts[1:])):
         raise ValueError("Artwork cut positions must increase and fit within the shot.")
-    size = (1280, 720)
+    aspect = size[0] / size[1]
     for edit, start, end in zip(edits, starts, starts[1:]):
         framing = edit["frame"]
         if framing == "whole":
@@ -146,14 +167,44 @@ def artwork_views(image, frames, edits=None):
                 raise ValueError(
                     "Art detail needs a normalized center and a positive scale up to one."
                 )
-            w = min(image.width, image.height * 16 / 9) * scale
-            h = w * 9 / 16
+            w = min(image.width, image.height * aspect) * scale
+            h = w / aspect
             left = min(max(0, image.width * x - w / 2), image.width - w)
             top = min(max(0, image.height * y - h / 2), image.height - h)
             panel = image.resize(
                 size, Image.Resampling.LANCZOS, box=(left, top, left + w, top + h)
             )
         yield start, end - start, panel
+
+
+def scene_card(panel, heading):
+    """Typeset a brief scene label outside the subtitle area."""
+    words = heading.strip().split()
+    if not words or len(words) > 7:
+        return
+    text = " ".join(words)
+    draw = ImageDraw.Draw(panel)
+    margin = round(panel.width * 0.035)
+    font_size = round(min(panel.size) * 0.043)
+    for size in range(font_size, 15, -2):
+        try:
+            font = ImageFont.truetype("DejaVuSans-Bold.ttf", size)
+        except OSError:
+            font = ImageFont.load_default(size=size)
+        if draw.textlength(text, font=font) < panel.width * 0.78:
+            break
+    left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
+    pad = max(8, size // 3)
+    width, height = right - left + pad * 2, bottom - top + pad * 2
+    draw.rectangle(
+        (margin, margin, margin + width, margin + height),
+        fill="#fff6df",
+        outline="#243336",
+        width=2,
+    )
+    draw.text(
+        (margin + pad - left, margin + pad - top), text, font=font, fill="#182c2d"
+    )
 
 
 def render_story(episode, dest, ffmpeg, progress=None):
@@ -171,6 +222,22 @@ def render_story(episode, dest, ffmpeg, progress=None):
     if progress:
         progress("Preparing tools")
     ensure_story_tools(len(plates) < len(scenes) or not all(plates[: len(scenes)]))
+    # The CPU illustrator needs the memory held by the ONNX voice sessions.
+    takes = []
+    try:
+        for i, scene in enumerate(scenes):
+            if progress:
+                progress(
+                    f"Recording and checking speech for scene {i + 1} of {len(scenes)}"
+                )
+            takes.append(
+                voice_asset(
+                    scene["narration"], voice, episode["channel"].get("pronunciations")
+                )
+            )
+    finally:
+        narrator.voice_style.cache_clear()
+        narrator.engine.cache_clear()
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         work = Path(tmp)
         timeline, srt, segments = [], [], []
@@ -179,9 +246,7 @@ def render_story(episode, dest, ffmpeg, progress=None):
         with wave.open(str(work / "narration.wav"), "wb") as track:
             track.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
             for i, scene in enumerate(scenes):
-                if progress:
-                    progress(f"Narrating scene {i + 1} of {len(scenes)}")
-                audio = voice_asset(scene["narration"], voice)
+                audio = takes[i]
                 pcm = subprocess.check_output(
                     cmd
                     + [
@@ -221,29 +286,23 @@ def render_story(episode, dest, ffmpeg, progress=None):
                         lambda p: archive.download_plate(plate, p),
                     )
                 else:
-                    pic = picture_asset(scene)
+                    pic = picture_asset(scene, episode, i)
                 if progress:
                     progress(f"Editing scene {i + 1} of {len(scenes)}")
                 cuts = []
+                size = (
+                    (720, 1280)
+                    if episode["channel"].get("delivery") == "short"
+                    else (1280, 720)
+                )
+                edits = scene.get("art_edits")
+                if plate and size[0] < size[1] and edits is None:
+                    edits = [{"at": 0, "frame": "whole"}]
                 with Image.open(pic) as im:
-                    for start, length, panel in artwork_views(
-                        im, frames, scene.get("art_edits")
-                    ):
+                    for start, length, panel in artwork_views(im, frames, edits, size):
                         cuts.append(offset + start)
-                        if episode["channel"].get("delivery") == "short":
-                            back = (
-                                ImageOps.fit(panel, (90, 160))
-                                .filter(ImageFilter.GaussianBlur(5))
-                                .resize((720, 1280))
-                            )
-                            front = ImageOps.contain(
-                                panel, (720, 1280), method=Image.Resampling.LANCZOS
-                            )
-                            back.paste(
-                                front,
-                                ((720 - front.width) // 2, (1280 - front.height) // 2),
-                            )
-                            panel = back
+                        if not plate and start == 0:
+                            scene_card(panel, scene["heading"])
                         panel.save(work / "panel.png")
                         if i == 0 and start == 0:
                             panel.save(work / "cover.jpg", quality=94)

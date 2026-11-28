@@ -3,6 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 port="${STUDIO_DESK_PORT:-8787}"
 mkdir -p memory/desk
+if [[ ! -x .venv/bin/python ]]; then python3 -m venv .venv; fi
 if ! .venv/bin/python -c 'import flask' 2>/dev/null; then
   .venv/bin/python -m pip install -r requirements.txt
 fi

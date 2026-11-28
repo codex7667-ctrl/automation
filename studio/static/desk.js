@@ -639,6 +639,14 @@ function closeModal() {
   $("#modal").innerHTML = "";
   editing = null;
 }
+function spokenNames(value) {
+  const entries = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const parts = line.split("=").map((part) => part.trim());
+    if (parts.length !== 2 || !parts[0] || !parts[1]) throw new Error("Enter each name as name = spoken spelling.");
+    return parts;
+  });
+  return Object.fromEntries(entries);
+}
 function showPlan(id) {
   const t = S.topics.find((t) => t.id === id);
   if (!t) return;
@@ -653,6 +661,9 @@ function showPlan(id) {
       '" target="_blank" rel="noopener">Research source ↗</a> · ' +
       esc(t.fit.join(" / ")) +
       '</div><div class="formrow"><strong>Video format</strong><select id="format"><option value="short">Short · vertical 9:16</option><option value="video">Video · widescreen 16:9</option></select></div><div class="formrow"><strong>Story length</strong><select id="length"></select><small id="timing"></small></div>' +
+      '<div class="formrow"><label for="script-mode"><strong>Script</strong></label><select id="script-mode"><option value="writer">Write with connected models</option><option value="notes">Use source notes (faster on CPU)</option></select></div>' +
+      '<div class="formrow"><label for="narrator"><strong>Narrator</strong></label><select id="narrator"><option value="">Channel voice</option><option value="M1">Voice M1</option><option value="F1">Voice F1</option></select></div>' +
+      '<details><summary>Pronunciation guide</summary><div class="formrow"><label for="spoken-names">One name = spoken spelling per line</label><textarea id="spoken-names" rows="2" placeholder="Vijayanagara = Vijaya Nagara"></textarea></div></details>' +
       pubOptions(S.preferences) +
       '<p id="feedback" class="warn" role="status"></p><div class="actions">' +
       btn("Cancel", "close") +
@@ -784,6 +795,9 @@ async function act(a, id, el) {
           topic: editing.id,
           format: $("#format").value,
           scenes: Number($("#length").value),
+          source_notes: $("#script-mode").value === "notes",
+          voice: $("#narrator").value || null,
+          pronunciations: spokenNames($("#spoken-names").value),
         });
       else await api("publish", { ...p, episode: editing.id });
       closeModal();

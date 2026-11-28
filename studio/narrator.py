@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import re
 import subprocess
 import tempfile
 import wave
@@ -83,21 +84,147 @@ def voice_style(name):
     )
 
 
-def narrate(text, path, voice="M1"):
+# Speech-only spellings. Original scripts and captions retain the editorial spelling.
+PRONUNCIATIONS = {"Vijayanagara": "Vijaya Nagara", "Tungabhadra": "Tunga Bhadra"}
+
+
+SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+TENS = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def cardinal(value):
+    if value < 20:
+        return SMALL[value]
+    if value < 100:
+        return TENS[value // 10] + (" " + SMALL[value % 10] if value % 10 else "")
+    for unit, name in (
+        (10**9, "billion"),
+        (10**6, "million"),
+        (1000, "thousand"),
+        (100, "hundred"),
+    ):
+        if value >= unit:
+            quotient, rest = divmod(value, unit)
+            return (
+                cardinal(quotient) + " " + name + (" " + cardinal(rest) if rest else "")
+            )
+
+
+def expand_numbers(text):
+    def expand(match):
+        digits, suffix = match.groups()
+        value = int(digits.replace(",", ""))
+        phrase = cardinal(value)
+        if not suffix:
+            if 1100 <= value < 2000 and re.search(
+                r"\b(in|since|until|before|after|around|from|of)\s+$",
+                text[: match.start()],
+                re.I,
+            ):
+                century, year = divmod(value, 100)
+                ending = (
+                    ("oh " if 0 < year < 10 else "") + cardinal(year)
+                    if year
+                    else "hundred"
+                )
+                return cardinal(century) + " " + ending
+            return phrase
+        prefix, space, last = phrase.rpartition(" ")
+        irregular = {
+            "one": "first",
+            "two": "second",
+            "three": "third",
+            "five": "fifth",
+            "eight": "eighth",
+            "nine": "ninth",
+            "twelve": "twelfth",
+        }
+        return (
+            prefix
+            + space
+            + irregular.get(
+                last, last[:-1] + "ieth" if last.endswith("y") else last + "th"
+            )
+        )
+
+    return re.sub(
+        r"(?<![\w.])([0-9]{1,3}(?:,[0-9]{3}){1,3}|[0-9]{1,12})(st|nd|rd|th)?(?!\w|\.\d)",
+        expand,
+        text,
+        flags=re.I,
+    )
+
+
+def spoken_text(text, overrides=None):
+    lexicon = {**PRONUNCIATIONS, **(overrides or {})}
+    if not all(
+        isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip()
+        for k, v in lexicon.items()
+    ):
+        raise ValueError("Each pronunciation needs a name and a spoken spelling.")
+    lookup = {k.casefold(): v for k, v in lexicon.items()}
+    pattern = (
+        r"(?<!\w)(?:"
+        + "|".join(map(re.escape, sorted(lookup, key=len, reverse=True)))
+        + r")(?!\w)"
+    )
+    return expand_numbers(
+        re.sub(pattern, lambda m: lookup[m.group().casefold()], text, flags=re.I)
+    )
+
+
+def phrases(text, retry=False):
+    # Keep abbreviations inside their sentence. Split at a clause only on the second take.
+    boundaries = r"(?<=[!?])\s+|(?<=\.)\s+(?=[A-Z\"“])"
+    if retry:
+        boundaries += r"|(?<=[,;:])\s+"
+    parts = []
+    for chunk in re.split(boundaries, text.strip()):
+        if parts and re.search(r"\b(?:Mr|Mrs|Dr|St|Jr|[A-Z])\.$", parts[-1]):
+            parts[-1] += " " + chunk
+        elif chunk:
+            parts.append(chunk)
+    return parts
+
+
+def narrate(text, path, voice="M1", *, original=None):
     import numpy as np
+    from . import speech_check
 
     tts = engine()[1]
-    wav, duration = tts(text, "en", voice_style(voice), 8, 1.02)
-    signal = wav[0, : int(duration[0].item() * tts.sample_rate)]
-    if (
-        not np.isfinite(signal).all()
-        or not len(signal)
-        or np.max(np.abs(signal)) < 0.001
-    ):
-        raise ValueError("The neural narrator produced no usable speech.")
-    with wave.open(str(path), "wb") as track:
-        track.setparams((1, 2, tts.sample_rate, 0, "NONE", "not compressed"))
-        track.writeframes((np.clip(signal, -1, 1) * 32767).astype("<i2").tobytes())
+    for attempt in range(2):
+        issue = ""
+        with wave.open(str(path), "wb") as track:
+            track.setparams((1, 2, tts.sample_rate, 0, "NONE", "not compressed"))
+            for index, line in enumerate(phrases(text, retry=bool(attempt))):
+                wav, duration = tts(
+                    line, "en", voice_style(voice), 10, 0.99 if attempt else 1.02
+                )
+                signal = wav[0, : int(duration[0].item() * tts.sample_rate)]
+                if (
+                    not len(signal)
+                    or not np.isfinite(signal).all()
+                    or np.max(np.abs(signal)) < 0.001
+                ):
+                    issue = "silent or invalid audio"
+                    break
+                if index:
+                    track.writeframes(bytes(2 * round(tts.sample_rate * 0.14)))
+                track.writeframes(
+                    (np.clip(signal, -1, 1) * 32767).astype("<i2").tobytes()
+                )
+        heard = ""
+        if not issue:
+            heard = speech_check.transcript(path)
+            issue = speech_check.problem(text, heard)
+            if original and issue:
+                issue = speech_check.problem(original, heard)
+        if not issue:
+            return
+        print(f"Speech check, take {attempt + 1}: {issue}", flush=True)
+    raise ValueError(
+        f"Narration needs review ({issue}). Script: {original or text}. Heard: {heard}"
+    )
 
 
 if __name__ == "__main__":

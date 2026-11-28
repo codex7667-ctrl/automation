@@ -89,3 +89,17 @@ The first two commands submit a **private YouTube upload** and a **Facebook Page
 Once the accounts are connected, `python -m studio create --upload-to youtube facebook` runs discovery, writing, rendering and both submissions in one command. Add `--public` if you want both published immediately. You can run this same command from a scheduler on your PC while it is awake. Reuse the same options on a retry so the studio can continue pending uploads.
 
 The insights commands store observed watch-time and view metrics for future scripts. Adjust the channel guide as you learn which topics and openings work for your audience. Run `python -m unittest discover -s tests -v` to test a mid-script quota handoff, restart recovery and the upload adapters with simulated responses.
+
+## Run on a personal Windows laptop
+
+The illustrated studio runs on a CPU. On Windows, use Ubuntu 24.04 in WSL 2. In the Ubuntu terminal install the prerequisites and clone the project once.
+
+```bash
+sudo apt update && sudo apt install -y git python3-venv ffmpeg curl cmake g++ make binutils fonts-dejavu-core
+git clone https://github.com/codex7667-ctrl/automation.git
+cd automation
+```
+
+Install [Ollama for Linux](https://ollama.com/download/linux) inside Ubuntu and pull a writer. For a first CPU run use `ollama pull qwen2.5:1.5b`. Then run `./open-studio` and open the address it prints. Select a topic, choose Short or Video, and follow Production. Choose **Use source notes (faster on CPU)** to skip writing-model calls. Short creates four portrait scenes. The first illustrated build downloads the local voice, illustrator and English speech checker. Leave Ubuntu running while rendering. On subsequent launches run `cd ~/automation && ./open-studio` if you cloned into your home folder.
+
+Each illustrated scene uses one held illustration, the episode's art direction, and a scene label where space permits. The independent English speech checker listens for missing phrases and extra repetitions. A flagged take gets one automatic retake. If both takes fail, Production reports the script and what the checker heard. In the build form, choose **Narrator** and open **Pronunciation guide** to enter a name and its spoken spelling for this episode. Set channel-wide spoken spellings in `channel.json` under `pronunciations` before creating an episode, for example `{"Vijayanagara": "Vijaya Nagara"}`. Captions use the original spelling. For a custom source file, `visual_setting` can describe the period, clothing, or location in one sentence.

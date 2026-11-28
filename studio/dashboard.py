@@ -187,7 +187,15 @@ def create_app():
         fmt = d.get("format")
         opt = delivery(d, fmt == "video")
         ident = jobs.start(
-            row, fmt, d.get("scenes"), opt["targets"], opt["public"], opt["kids"]
+            row,
+            fmt,
+            d.get("scenes"),
+            opt["targets"],
+            opt["public"],
+            opt["kids"],
+            source_notes=boolean(d, "source_notes"),
+            voice=d.get("voice"),
+            pronunciations=d.get("pronunciations"),
         )
         return jsonify(id=ident), 202
 

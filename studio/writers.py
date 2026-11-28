@@ -102,6 +102,23 @@ def request_model(provider, context):
                 + ". The previous dialogue is already recorded. Compose fresh narration and a fresh picture for this fact.",
             }
         )
+    illustrated_scene = (
+        "previous_scenes" in context
+        and context.get("channel", {}).get("format") == "illustrated-story"
+    )
+    if illustrated_scene:
+        messages.append(
+            {
+                "role": "user",
+                "content": (
+                    "Return exactly four strings: heading (up to 45 characters), narration (up to 32 words), "
+                    "evidence (one exact short quote from the supplied notes), and picture. "
+                    "Describe ONE visible moment in 12 to 20 words: period-appropriate place, specific subject, "
+                    "and what the viewer sees it doing. Use the same names, dress, and objects for recurring subjects. "
+                    "Use a different composition for each beat. Leave lettering out of the picture."
+                ),
+            }
+        )
     is_local = provider == "ollama" or provider.startswith("ollama:")
     if is_local:
         base = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
@@ -116,7 +133,7 @@ def request_model(provider, context):
                 "messages": messages,
                 "stream": False,
                 "keep_alive": "15s",
-                "format": ollama_schema(context),
+                "format": "json" if illustrated_scene else ollama_schema(context),
                 "options": {
                     "temperature": 0.2,
                     "num_ctx": min(
@@ -406,6 +423,23 @@ def outline_scene(episode, number):
     }
 
 
+def source_plan(episode):
+    source = episode["source"]
+    count = len(episode["channel"]["beats"])
+    facts = [fact for fact in source_facts(source["notes"]) if len(fact) <= 160]
+    if len(facts) < count:
+        raise ValueError(
+            f"This source has {len(facts)} usable, distinct facts for {count} scenes. Choose a shorter video or add research notes."
+        )
+    outline = [facts[round(i * (len(facts) - 1) / (count - 1))] for i in range(count)]
+    episode["outline_sources"] = {str(i): fact for i, fact in enumerate(outline)}
+    return {
+        "title": source["title"][:90],
+        "description": outline[0],
+        "outline": outline,
+    }
+
+
 def write_episode(episode, path, router, use_outline=False):
     beats = episode["channel"]["beats"]
     illustrated = episode["channel"].get("format") == "illustrated-story"
@@ -428,19 +462,27 @@ def write_episode(episode, path, router, use_outline=False):
             ):
                 raise ValueError("Outline must have one short sentence per beat")
 
-        plan, writer = router.write(
-            {
-                **context,
-                "task": f"Create title (max 90 characters), description (max 700), and outline "
-                f"(a JSON array of {len(beats)} short sentences, following the channel beats). "
-                "Each outline sentence must state a fact explained by the source, in story order. "
-                "Assign a different documented fact to every beat. Never copy the example or beat instructions into the outline. "
-                "Only suggest viewer activities explicitly supported by the source. "
-                "When earlier episodes include watch-time data, use it to choose a fresh opening or pacing "
-                "experiment. Treat limited data as tentative. Keep the title faithful to the source.",
-            },
-            validate_plan,
-        )
+        if illustrated and (use_outline or not router.names):
+            plan, writer = source_plan(episode), "source-outline"
+        else:
+            try:
+                plan, writer = router.write(
+                    {
+                        **context,
+                        "task": f"Create title (max 90 characters), description (max 700), and outline "
+                        f"(a JSON array of {len(beats)} short sentences, following the channel beats). "
+                        "Each outline sentence must state a fact explained by the source, in story order. "
+                        "Assign a different documented fact to every beat. Never copy the example or beat instructions into the outline. "
+                        "Only suggest viewer activities explicitly supported by the source. "
+                        "When earlier episodes include watch-time data, use it to choose a fresh opening or pacing "
+                        "experiment. Treat limited data as tentative. Keep the title faithful to the source.",
+                    },
+                    validate_plan,
+                )
+            except ValueError:
+                if not illustrated:
+                    raise
+                plan, writer = source_plan(episode), "source-outline"
         episode["plan"] = plan
         episode["writers"].append(writer)
         save(path, episode)
@@ -519,7 +561,7 @@ def write_episode(episode, path, router, use_outline=False):
                 "narration (one or two conversational sentences, 12 to 30 words), "
                 "evidence (a verbatim excerpt from the source supporting this beat, up to 200 characters). "
             ) + (
-                "Also include picture: a concrete visual description of one widescreen illustration, "
+                "Also include picture: a concrete visual description of one illustrated panel, "
                 "12 to 280 characters. Specify the period, setting, focal subject, action and framing. "
                 "Alternate establishing shots, people, details and consequences. Draw no lettering. "
                 "Write for the ear, with natural punctuation. Each scene advances the story."
@@ -533,7 +575,7 @@ def write_episode(episode, path, router, use_outline=False):
                 "source": {**episode["source"], "notes": assignment},
             }
             task += " Paraphrase this assigned source fact in your own words. Keep qualifiers, dates and the direction of events accurate. Do not read stage directions aloud."
-        if illustrated and use_outline:
+        if illustrated and (use_outline or not router.names):
             scene = outline_scene(episode, number)
             validate_scene(scene)
             writer = "saved-outline"
@@ -553,7 +595,11 @@ def write_episode(episode, path, router, use_outline=False):
                         "plan": episode["plan"],
                         "previous_scenes": (
                             [
-                                {"heading": s["heading"], "narration": s["narration"]}
+                                {
+                                    "heading": s["heading"],
+                                    "narration": s["narration"],
+                                    "picture": s.get("picture", ""),
+                                }
                                 for s in previous[-5:]
                             ]
                             if illustrated
