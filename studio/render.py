@@ -56,6 +56,7 @@ def speak(text, folder, ffmpeg):
     subprocess.run(
         [
             ffmpeg,
+            "-nostdin",
             "-hide_banner",
             "-loglevel",
             "error",
