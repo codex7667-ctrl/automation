@@ -1,0 +1,50 @@
+{
+  "id": "pont-du-gard-story",
+  "source": {
+    "title": "How a Roman aqueduct carried water across the Gardon valley",
+    "url": "https://pontdugard.fr/en/discover/monument",
+    "notes": "In the first century, the growing Roman city of Nîmes needed an aqueduct. Its water came from a spring near Uzès. The route wound through the countryside for about fifty kilometres. Gravity carried the water down an average slope of only twenty-five centimetres per kilometre. Where the channel had to cross the Gardon valley, builders stacked three tiers of stone arches. Water crossed in a channel at the very top of the Pont du Gard. The aqueduct delivered roughly thirty to forty thousand cubic metres of water to the city each day.",
+    "artworks": [
+      "Le pont du Gard - Hubert Robert - Musée du Louvre Peintures INV 7650.jpg",
+      "Gezicht op Pont du Gard, RP-P-OB-59.373.jpg",
+      "Le pont du Gard (BM 1941,1204.30).jpg",
+      "Pont du Gard, Provence (BM 1878,0713.4623).jpg"
+    ]
+  },
+  "plan": {
+    "title": "Where did the water go on this Roman bridge?",
+    "description": "Follow the water across the Pont du Gard, from a spring near Uzès to the city of Nîmes. The pictures are later artistic views of the surviving monument.",
+    "outline": [
+      "Where is the water?",
+      "A fifty-kilometre journey",
+      "A quarter of a metre",
+      "A bridge built for gravity"
+    ]
+  },
+  "scenes": [
+    {
+      "heading": "Where is the water?",
+      "narration": "If this Roman bridge carried water, where did the water go? Look above the highest row of arches. The channel ran along the top.",
+      "picture": "The three tiers of the bridge above the Gardon."
+    },
+    {
+      "heading": "A fifty-kilometre journey",
+      "narration": "Its journey began at a spring near Uzès. By the time the water reached the city of Nîmes, it had travelled about fifty kilometres.",
+      "picture": "An engraved panorama sets the bridge in the countryside."
+    },
+    {
+      "heading": "A quarter of a metre",
+      "narration": "The secret was the slope. Across each kilometre, the channel dropped only about twenty-five centimetres on average. Gravity did the work.",
+      "picture": "An artist’s closer view of the aqueduct shows the level of its channel."
+    },
+    {
+      "heading": "A bridge built for gravity",
+      "narration": "At the Gardon valley, three tiers of arches kept that channel at the right height. The whole aqueduct delivered roughly thirty to forty thousand cubic metres a day.",
+      "picture": "An archival drawing looks across the river toward the bridge."
+    }
+  ],
+  "history": [],
+  "writers": [
+    "prepared example"
+  ]
+}

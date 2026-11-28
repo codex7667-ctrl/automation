@@ -2,6 +2,7 @@ import json
 import os
 import re
 import time
+from difflib import SequenceMatcher
 from email.utils import parsedate_to_datetime
 
 import requests
@@ -27,7 +28,10 @@ def providers():
     ):
         if os.getenv(setting):
             names.append(name)
-    configured = os.getenv("OLLAMA_MODELS", "")
+    configured = os.getenv("STUDIO_OLLAMA_MODELS", "")
+    legacy = os.getenv("OLLAMA_MODELS", "")
+    if not configured and "/" not in legacy and ("," in legacy or ":" in legacy):
+        configured = legacy
     models = list(
         dict.fromkeys(item.strip() for item in configured.split(",") if item.strip())
     )
@@ -46,6 +50,12 @@ def ollama_schema(context):
             "label": {"type": "string", "minLength": 1, "maxLength": 22},
             "evidence": {"type": "string", "minLength": 1, "maxLength": 200},
         }
+        if context.get("channel", {}).get("format") == "illustrated-story":
+            properties["picture"] = {
+                "type": "string",
+                "minLength": 12,
+                "maxLength": 280,
+            }
         notes = context["source"]["notes"]
         excerpts = [part.strip() for part in re.split(r"(?<=[.!?])\s+", notes)]
         choices = [part for part in excerpts if 10 <= len(part) <= 200]
@@ -53,6 +63,11 @@ def ollama_schema(context):
             properties["evidence"] = {"type": "string", "enum": choices}
         properties["action"] = {"type": "string", "enum": list(ACTIONS)}
         properties["prop"] = {"type": "string", "enum": list(PROPS)}
+        if context.get("channel", {}).get("format") == "illustrated-story":
+            properties = {
+                k: properties[k]
+                for k in ("narration", "picture", "evidence", "heading")
+            }
     else:
         count = len(context["channel"]["beats"])
         properties = {
@@ -78,18 +93,54 @@ def request_model(provider, context):
         {"role": "system", "content": RULES},
         {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
     ]
+    if context.get("this_scene_must_explain"):
+        messages.append(
+            {
+                "role": "user",
+                "content": "Write the next scene about this one fact: "
+                + context["this_scene_must_explain"]
+                + ". The previous dialogue is already recorded. Compose fresh narration and a fresh picture for this fact.",
+            }
+        )
     is_local = provider == "ollama" or provider.startswith("ollama:")
     if is_local:
         base = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
         response = requests.post(
             base + "/api/chat",
-            timeout=(5, 300),
+            timeout=(
+                5,
+                max(300, 15 * len(context.get("channel", {}).get("beats", []))),
+            ),
             json={
                 "model": provider.partition(":")[2] or os.environ["OLLAMA_MODEL"],
                 "messages": messages,
                 "stream": False,
+                "keep_alive": "15s",
                 "format": ollama_schema(context),
-                "options": {"temperature": 0.2, "num_ctx": 8192, "num_predict": 512},
+                "options": {
+                    "temperature": 0.2,
+                    "num_ctx": min(
+                        16384,
+                        max(
+                            3072,
+                            1024
+                            * (
+                                (len(json.dumps(context, ensure_ascii=False)) // 2700)
+                                + 2
+                            )
+                            + (
+                                48 * len(context.get("channel", {}).get("beats", []))
+                                if "previous_scenes" not in context
+                                else 0
+                            ),
+                        ),
+                    ),
+                    "num_predict": max(
+                        512, 48 * len(context.get("channel", {}).get("beats", []))
+                    )
+                    if "previous_scenes" not in context
+                    else 512,
+                },
             },
         )
     else:
@@ -187,8 +238,77 @@ def field(data, key, limit):
         raise ValueError(f"Invalid {key} (maximum {limit} characters)")
 
 
-def write_episode(episode, path, router):
+def terms(text):
+    ignored = {
+        "with",
+        "from",
+        "that",
+        "this",
+        "were",
+        "have",
+        "about",
+        "their",
+        "would",
+        "into",
+        "over",
+        "only",
+        "there",
+        "which",
+        "than",
+        "when",
+        "what",
+        "across",
+    }
+
+    return {
+        w.rstrip("s")
+        for w in re.findall(r"[^\W_]+", text.casefold())
+        if len(w) > 2
+        and w not in ignored
+        and w not in {"the", "and", "for", "was", "its", "had"}
+    }
+
+
+def outline_scene(episode, number):
+    """Recover a written outline beat using its most relevant unused source sentence."""
+    focus = episode["plan"]["outline"][number].strip()
+    old = {s["evidence"].casefold() for s in episode["scenes"]}
+    lines = [
+        s.strip()
+        for s in re.split(r"(?<=[.!?])\s+", episode["source"]["notes"])
+        if 10 <= len(s.strip()) <= 200 and s.strip().casefold() not in old
+    ]
+    if not lines:
+        raise ValueError(
+            "The outline needs another distinct, documented detail. Add research notes and resume."
+        )
+    match = max(
+        lines, key=lambda s: len(terms(focus) & terms(s)) / max(1, len(terms(s)) ** 0.5)
+    )
+    if not terms(focus) & terms(match):
+        raise ValueError("The remaining source notes do not support this outline beat.")
+    framing = (
+        "Wide establishing view of the location",
+        "Medium view of the people or objects involved",
+        "Close-up of the physical detail",
+        "Panoramic view of the result",
+    )[number % 4]
+    return {
+        "heading": focus[:45],
+        "narration": focus,
+        "label": "Scene",
+        "action": "point",
+        "prop": "label",
+        "evidence": match,
+        "picture": f"{framing}. Subject: {episode['source']['title'][:75]}. Show this specific detail: {focus}"[
+            :280
+        ],
+    }
+
+
+def write_episode(episode, path, router, use_outline=False):
     beats = episode["channel"]["beats"]
+    illustrated = episode["channel"].get("format") == "illustrated-story"
     context = {
         "channel": episode["channel"],
         "source": episode["source"],
@@ -226,6 +346,13 @@ def write_episode(episode, path, router):
     for number in range(len(episode["scenes"]), len(beats)):
 
         def validate_scene(scene):
+            if illustrated:
+                for key, default in (
+                    ("label", "Scene"),
+                    ("action", "point"),
+                    ("prop", "label"),
+                ):
+                    scene.setdefault(key, default)
             for key, limit in (
                 ("heading", 45),
                 ("narration", 280),
@@ -235,6 +362,25 @@ def write_episode(episode, path, router):
                 field(scene, key, limit)
             if len(scene["narration"].split()) > 32 or scene["action"] not in ACTIONS:
                 raise ValueError("Scene exceeds 32 words or uses an unknown action")
+            if illustrated:
+                field(scene, "picture", 280)
+                anchors = terms(episode["plan"]["outline"][number])
+                if len(anchors & terms(scene["narration"])) < max(
+                    1, (len(anchors) + 1) // 2
+                ):
+                    raise ValueError("Narration misses the assigned outline fact.")
+                for prior in episode["scenes"]:
+                    for key in ("narration", "picture"):
+                        old = " ".join(prior[key].casefold().split())
+                        new = " ".join(scene[key].casefold().split())
+                        if SequenceMatcher(None, old, new).ratio() > 0.80:
+                            raise ValueError(
+                                "Repeated "
+                                + key
+                                + ". Write the assigned fact from a new angle."
+                            )
+                if len(scene["picture"].strip()) < 12:
+                    raise ValueError("Describe the shot in at least 12 characters")
             if scene["prop"] not in PROPS:
                 raise ValueError("Choose a prop from the scene library")
             if (
@@ -252,19 +398,72 @@ def write_episode(episode, path, router):
             "of one drawn prop. Describe source photos as external images; only direct "
             "the viewer to see details actually present in the animation. Avoid repeating earlier scenes."
         )
-        scene, writer = router.write(
-            {
-                **context,
-                "plan": episode["plan"],
-                "previous_scenes": list(episode["scenes"]),
-                "task": task,
-            },
-            validate_scene,
-        )
+        if illustrated:
+            focus = episode["plan"]["outline"][number]
+            framing = (
+                "wide establishing shot",
+                "medium shot of the subject in action",
+                "close-up of the important detail",
+                "wide shot showing the consequence",
+            )[number % 4]
+            task = (
+                f"Write ONLY scene {number + 1} about this specific fact: {focus}. "
+                f"Use a {framing}. Return four fields: heading (under 45 characters), "
+                "narration (one or two conversational sentences, 12 to 30 words), "
+                "evidence (a verbatim excerpt from the source supporting this beat, up to 200 characters). "
+            ) + (
+                "Also include picture: a concrete visual description of one widescreen illustration, "
+                "12 to 280 characters. Specify the period, setting, focal subject, action and framing. "
+                "Alternate establishing shots, people, details and consequences. Draw no lettering. "
+                "Write for the ear, with natural punctuation. Each scene advances the story."
+            )
+        previous = episode["scenes"]
+        if illustrated and use_outline:
+            scene = outline_scene(episode, number)
+            validate_scene(scene)
+            writer = "saved-outline"
+        else:
+            try:
+                scene, writer = router.write(
+                    {
+                        **(
+                            {
+                                "this_scene_must_explain": focus,
+                                "scene_number": number + 1,
+                            }
+                            if illustrated
+                            else {}
+                        ),
+                        **context,
+                        "plan": episode["plan"],
+                        "previous_scenes": (
+                            [
+                                {"heading": s["heading"], "narration": s["narration"]}
+                                for s in previous[-5:]
+                            ]
+                            if illustrated
+                            else list(previous)
+                        ),
+                        "earlier_headings": [s["heading"] for s in previous[:-5]]
+                        if illustrated
+                        else [],
+                        "task": task,
+                    },
+                    validate_scene,
+                )
+            except ValueError:
+                if not illustrated or not router.names:
+                    raise
+                scene = outline_scene(episode, number)
+                validate_scene(scene)
+                writer = "saved-outline"
         episode["scenes"].append(
             {
                 k: scene[k]
-                for k in ("heading", "narration", "label", "action", "prop", "evidence")
+                for k in (
+                    ("heading", "narration", "label", "action", "prop", "evidence")
+                    + (("picture",) if illustrated else ())
+                )
             }
         )
         episode["writers"].append(writer)

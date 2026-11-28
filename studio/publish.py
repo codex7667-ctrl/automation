@@ -251,6 +251,10 @@ def publish(episode, path, platform, public, kids):
         )
         return
     video, meta = checked_video(episode)
+    if platform == "facebook" and meta.get("format") == "1280x720/24fps":
+        from .story import facebook_copy
+
+        video, meta = facebook_copy(video, meta)
     visibility = (
         "public" if public else ("private" if platform == "youtube" else "draft")
     )

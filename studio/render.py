@@ -125,6 +125,10 @@ def render(episode):
         raise ValueError("Install FFmpeg or open this repository in its Codespace.")
     dest = OUTPUT / episode["id"]
     dest.mkdir(parents=True, exist_ok=True)
+    if episode["channel"].get("format") == "illustrated-story":
+        from .story import render_story
+
+        return render_story(episode, dest, ffmpeg)
     with tempfile.TemporaryDirectory(dir=dest) as work:
         work = Path(work)
         timings, srt = [], []

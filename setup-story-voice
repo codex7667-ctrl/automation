@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+python=.venv/bin/python
+if ! "$python" -c 'import numpy, onnxruntime' >/dev/null 2>&1; then
+    if command -v apk >/dev/null; then
+        sudo apk add --no-progress py3-onnxruntime py3-numpy
+        "$python" -c 'import onnxruntime, numpy' || "$python" -m pip install onnxruntime numpy
+    else
+        "$python" -m pip install onnxruntime numpy
+    fi
+fi
+"$python" -m studio.narrator --setup

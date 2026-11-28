@@ -1,0 +1,80 @@
+{
+  "id": "apollo-camera-story",
+  "source": {
+    "title": "How Apollo 17 filmed its own departure",
+    "url": "https://www.nasa.gov/history/50-years-ago-apollo-17-heads-home-to-earth/",
+    "notes": "The television camera on the Apollo 17 rover followed the lunar module during liftoff. The rover camera faced the lunar module Challenger. Ed Fendell operated the camera remotely from Mission Control in Houston. Signals took time to travel between Earth and the Moon. Fendell commanded the camera to pan upward several seconds before liftoff. Challenger ascended to meet the command module America in lunar orbit."
+  },
+  "plan": {
+    "title": "Who filmed the last astronauts leaving the Moon?",
+    "description": "A television camera tracked Apollo 17 as the crew left the Moon. The timing of one command in Houston made the shot possible.",
+    "outline": [
+      "The last shot",
+      "A camera with no crew",
+      "The operator",
+      "Ahead of the picture",
+      "Liftoff",
+      "Who stayed behind?"
+    ]
+  },
+  "history": [],
+  "writers": [
+    "editorial example"
+  ],
+  "scenes": [
+    {
+      "heading": "The last shot",
+      "narration": "Two astronauts are leaving the Moon. Their spacecraft lifts off, and the camera follows it into the sky. Who's behind the camera?",
+      "picture": "1972 living room at night, rear three-quarter view of a family leaning toward a wooden cathode-ray television, small bright screen showing the lunar surface, warm lamplight and deep blue shadows",
+      "evidence": "The television camera on the Apollo 17 rover followed the lunar module during liftoff.",
+      "label": "The last shot",
+      "action": "point",
+      "prop": "label"
+    },
+    {
+      "heading": "A camera with no crew",
+      "narration": "The camera was bolted to the lunar rover. From its parking spot, it faced Challenger, the spacecraft that would take the crew back into orbit.",
+      "picture": "Extreme close-up of a 1972 box-shaped television camera fixed to a bare metal lunar rover mast, foreground in sharp silhouette, distant angular Apollo lunar module behind it, grey lunar mountains, pitch-black sky",
+      "evidence": "The rover camera faced the lunar module Challenger.",
+      "label": "A camera with no crew",
+      "action": "point",
+      "prop": "label"
+    },
+    {
+      "heading": "The operator",
+      "narration": "The operator was in Houston. Ed Fendell sat at a console in Mission Control, with the camera controls a quarter of a million miles from the camera.",
+      "picture": "1972 NASA mission control, side profile of one clean-shaven American flight controller in white short-sleeve shirt and wired headset at green metal console, amber clock glow, deep perspective of desks",
+      "evidence": "Ed Fendell operated the camera remotely from Mission Control in Houston.",
+      "label": "The operator",
+      "action": "point",
+      "prop": "label"
+    },
+    {
+      "heading": "Ahead of the picture",
+      "narration": "A command takes time to reach the Moon. If Fendell waited to see Challenger rise, the camera would already be late.",
+      "picture": "Close view of a flight controller in profile staring at a small analog countdown clock above an olive-green console, finger poised over an ivory switch, cool blue monitor light, 1970s Houston",
+      "evidence": "Signals took time to travel between Earth and the Moon.",
+      "label": "Ahead of the picture",
+      "action": "point",
+      "prop": "label"
+    },
+    {
+      "heading": "Liftoff",
+      "narration": "So he sent the command before liftoff. As Challenger climbed, the rover's camera tilted up and kept the departing astronauts in view.",
+      "picture": "Wide low angle from barren lunar ground, Apollo lunar module ascent cabin lifting clear of the gold-foil four-legged descent platform left on the surface, silvery angular capsule, black lunar sky, dust below, no people",
+      "evidence": "Fendell commanded the camera to pan upward several seconds before liftoff.",
+      "label": "Liftoff",
+      "action": "point",
+      "prop": "label"
+    },
+    {
+      "heading": "Who stayed behind?",
+      "narration": "The crew went on to meet the command module in orbit. The rover stayed on the surface. The person who got the shot had been on Earth the whole time.",
+      "picture": "Lone Apollo lunar rover with open seats, wire wheels and dish antenna parked on grey regolith, long dark shadow stretching diagonally across a quiet moon valley, distant bare ridgeline, black sky, wide establishing shot",
+      "evidence": "Challenger ascended to meet the command module America in lunar orbit.",
+      "label": "Who stayed behind?",
+      "action": "point",
+      "prop": "label"
+    }
+  ]
+}

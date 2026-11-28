@@ -1,33 +1,30 @@
 # Personal video studio
 
-Create a narrated vertical video for YouTube Shorts and Facebook Page Reels. The example is a 43-second stick-figure explainer about the Moon. [Watch the example MP4](examples/moon.mp4).
+Make illustrated documentaries in your GitHub Codespace. The studio discovers a subject, writes an outline and narration, produces an English voiceover, and edits a widescreen MP4. It holds a picture while the narrator develops one idea, then cuts on the next beat. YouTube receives the widescreen cut. The Facebook Reels uploader makes a portrait version with the entire composition visible.
 
-## Make your first video
+## Make a video
 
-On GitHub, open **Code → Codespaces → Create codespace on main**. Wait for the development container to finish installing the dependencies. In its terminal, run:
+Run one command in the Codespace terminal.
 
-```bash
-.venv/bin/python -m studio demo
-```
+| Command | Result |
+| --- | --- |
+| `./make-video --demo-history` | A prepared 38-second Roman bridge documentary with four historical artworks and neural narration. It requires no writing or illustration model. |
+| `./make-video --history --scenes 6` | Find an unused topic from the US National Archives or Library of Congress, write the story, generate original illustrations and edit the film. |
+| `./make-video --source examples/roman-aqueduct.json --scenes 4` | Write your own version from the included source notes and use the supplied historical plates. |
+| `./make-video --demo-story` | Render a prepared Apollo 17 script with six newly generated illustrations. |
+| `./make-video` | Use the feeds in your channel settings. The starter channel covers science. |
 
-Open `output/moon/video.mp4`. The folder also contains a cover, an SRT subtitle file and posting metadata. The demo uses an included script and an offline voice. It works without accounts or API keys.
+For a faster source-to-video run, add `--narrate-outline`. The writer creates a source-based outline and the studio narrates those lines directly. Choose 4–96 scenes for a new illustrated film. Actual running time follows the spoken lines. For long episodes, supply enough research for a distinct fact or event at every cut. Set `"voice": "F1"` or `"voice": "M1"` in `channel.json` for new episodes. Existing episodes retain their original narrator. For the earlier stick-figure renderer, pass `--format vertical`.
 
-On your PC, use Ubuntu or WSL with Python 3.11+, FFmpeg with libx264, and DejaVu fonts. The default voice uses FFmpeg's Flite filter. An installation without Flite can use eSpeak NG. From the project folder:
+The studio downloads [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) for narration. For original illustrations it also downloads [DreamShaper 8 LCM](https://huggingface.co/Lykon/dreamshaper-8-lcm) and installs [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp). Together the image and voice weights occupy about 2.5 GB. The writing models, output and caches use additional space. Rendering original images can take several minutes per scene on a two-core machine. Public-domain artwork can be much faster. These models run without a paid API key. Codespaces compute and storage count against your [GitHub allowance](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces).
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m studio demo
-```
+For historical art, a source file may include an optional `artworks` array of Wikimedia Commons file titles in scene order. The studio checks the public-domain or CC0 label on download, caches the art, and includes each source link in the credits and storyboard. An empty entry requests an original generated illustration for that scene. New images share an art direction. Recurring people and objects can still vary between independently generated shots.
 
-## Make a new video in Codespaces
+The writer saves the source, outline, completed lines and picture descriptions after each stage. If a writer hits a limit, the next one receives the saved story context. If all configured writers fail during a scene, the studio can use a distinct, supported beat from the saved outline. Use `./make-video --resume EPISODE_ID` after an interruption. Episode output includes the MP4, cover, English captions, shot timeline and publishing metadata. To preview in a browser, run `python3 -m http.server 8731 --bind 127.0.0.1 --directory output` in a second Codespace terminal, open the private port, and choose the episode's `video.mp4`.
 
-In a Codespace with an installed writer, run `./make-video`. This discovers a topic, writes and saves each scene, then renders the video with an offline voice. Open the printed MP4 in the Explorer. Run the command again after an interrupted script to continue from its saved scenes. Review the script against its source before using the publishing commands below.
+## Configure your writer
 
-The animator draws each frame in Python at 24 frames per second. Each scene specifies an action and prop. Python draws the character, prop and captions at the current time, and FFmpeg combines the frames with the narration. Rendering uses the same character design and fonts across writers and has no image-generation API cost.
-
-For a fresh Codespace, configure a hosted writer as explained below, or install Ollama **inside the Codespace**, start `ollama serve`, and use another Codespace terminal to run `ollama pull qwen3:4b-instruct-2507-q4_K_M` and/or `ollama pull qwen2.5:1.5b`. The launcher starts Ollama again after a restart and uses whichever of these models are installed, larger first. Set `OLLAMA_MODELS` to a comma-separated list of installed names to choose your own order. Configured Gemini and Groq writers still run first. The two model downloads together use about 3.5 GB before other project storage. A stopped Codespace retains the downloads until the workspace is deleted.
+For a fresh Codespace, configure a hosted writer as explained below, or install Ollama **inside the Codespace**, start `ollama serve`, and use another Codespace terminal to run `ollama pull qwen3:4b-instruct-2507-q4_K_M` and/or `ollama pull qwen2.5:1.5b`. The launcher starts Ollama again after a restart and uses whichever of these models are installed, larger first. Set `STUDIO_OLLAMA_MODELS` to a comma-separated list of installed names to choose your own order. Configured Gemini and Groq writers still run first. The two model downloads together use about 3.5 GB before other project storage. A stopped Codespace retains the downloads until the workspace is deleted.
 
 ## Create episodes on new subjects
 
@@ -50,7 +47,7 @@ python -m studio list
 
 `create` saves the source notes, generates a title and scene outline, writes each scene, then renders the MP4. Each new scene must include a supporting excerpt found in the source notes. Check the narration against the source before publishing. Bring your own research with `create --source research.json`, where the file contains `title`, `url` and `notes` strings.
 
-The next writer receives the same channel settings, source, outline and completed scenes. A quota response puts that provider on cooldown. If every writer is unavailable, repeat `create` to resume the oldest unfinished script, or run `create --resume EPISODE_ID`. Edit a saved script and run `render EPISODE_ID` to regenerate the video. To use Piper for narration, install `piper-tts`, download a voice and its matching configuration, and set `PIPER_MODEL` to its ONNX path. Set `VOICE_CREDIT` for attribution. [Piper voice licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md)
+The next writer receives the same channel settings, source, outline and completed scenes. A quota response puts that provider on cooldown. If every writer is unavailable, repeat `create` to resume the oldest unfinished script, or run `create --resume EPISODE_ID`. Edit a saved script and run `render EPISODE_ID` to regenerate the video. For the vertical format, to use Piper for narration, install `piper-tts`, download a voice and its matching configuration, and set `PIPER_MODEL` to its ONNX path. Set `VOICE_CREDIT` for attribution. [Piper voice licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md)
 
 ## Keep memory across devices
 

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+./setup-story-voice
+assets=memory/illustrator
+runtime=$assets/runtime
+revision=3b0426f7faf6256d1dbfa2046330cb2dc0c25861
+model_revision=4645d8bc6a8e6b106d21606d63e8460cdad4f1a6
+mkdir -p "$assets"
+if [[ -z ${STUDIO_SD_CLI:-} && ! -x $assets/portable/sd-cli && ! -x $runtime/build/bin/sd-cli && $(uname -m) == x86_64 ]] && command -v ar >/dev/null; then
+    .venv/bin/python -m studio.portable || echo 'The prebuilt renderer was unavailable. Building the pinned source.' >&2
+fi
+runtime_binary=$runtime/build/bin/sd-cli
+if [[ -x $assets/portable/sd-cli ]]; then runtime_binary=$assets/portable/sd-cli; fi
+if [[ ! -x ${STUDIO_SD_CLI:-$runtime_binary} ]]; then
+    if ! command -v cmake >/dev/null || ! command -v ninja >/dev/null || ! command -v g++ >/dev/null; then
+        if command -v apk >/dev/null; then sudo apk add cmake ninja g++ make git; else sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ make git; fi
+    fi
+    if [[ ! -d $runtime/.git ]]; then git init -q "$runtime"; git -C "$runtime" remote add origin https://github.com/leejet/stable-diffusion.cpp.git; fi
+    if [[ $(git -C "$runtime" rev-parse --verify HEAD 2>/dev/null || true) != "$revision" ]]; then
+        git -C "$runtime" fetch --depth 1 origin "$revision"
+        git -C "$runtime" checkout --detach FETCH_HEAD
+    fi
+    git -C "$runtime" submodule update --init --recursive --depth 1
+    cmake -S "$runtime" -B "$runtime/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON
+    cmake --build "$runtime/build" --target sd-cli -j2
+fi
+if [[ ! -s $assets/dreamshaper.safetensors ]]; then
+    partial=$(mktemp "$assets/dreamshaper.XXXXXX")
+    trap 'rm -f "$partial"' EXIT
+    curl -fLsS --retry 3 --connect-timeout 20 --max-time 1800 -o "$partial" "https://huggingface.co/Lykon/dreamshaper-8-lcm/resolve/$model_revision/DreamShaper8_LCM.safetensors"
+    mv "$partial" "$assets/dreamshaper.safetensors"
+fi
