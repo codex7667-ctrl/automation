@@ -16,11 +16,11 @@ GOLD, MINT, SHADE = "#ffc96c", "#89d7c7", "#35495e"
 
 @lru_cache(maxsize=48)
 def font(size, bold=False):
+    filename = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
     choices = [
         os.getenv("STUDIO_FONT_BOLD" if bold else "STUDIO_FONT"),
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans"
-        + ("-Bold" if bold else "")
-        + ".ttf",
+        Path("/usr/share/fonts/truetype/dejavu") / filename,
+        Path("/usr/share/fonts/dejavu") / filename,
         "C:/Windows/Fonts/" + ("arialbd.ttf" if bold else "arial.ttf"),
     ]
     for path in choices:
