@@ -8,6 +8,36 @@ from studio.writers import ollama_schema
 
 
 class CloudStudioTests(unittest.TestCase):
+    def test_labels_select_drawings_and_preserve_the_saved_scene(self):
+        from studio.art import scene_for_drawing
+
+        scene = {
+            "prop": "label",
+            "label": "Lunar rover",
+            "narration": "Wear red and blue glasses.",
+        }
+        drawing = scene_for_drawing(scene)
+        self.assertEqual((drawing["prop"], drawing["anaglyph"]), ("rover", True))
+        self.assertEqual(scene["prop"], "label")
+        self.assertEqual(scene_for_drawing({"label": "Lunar Module"})["prop"], "lander")
+        self.assertEqual(scene_for_drawing({"label": "new subject"})["prop"], "label")
+        self.assertEqual(
+            scene_for_drawing({"label": "rover", "prop": "rocket"})["prop"], "rocket"
+        )
+
+    def test_stereo_drawing_has_distinct_eyes_and_moves(self):
+        from PIL import Image, ImageChops
+        from studio.art import W, H, draw_anaglyph
+
+        first = Image.new("RGB", (W, H))
+        second = first.copy()
+        draw_anaglyph(first, "rover", 0, 0)
+        draw_anaglyph(second, "rover", 1, 0.5)
+        red, green, blue = first.split()
+        self.assertIsNotNone(ImageChops.difference(red, green).getbbox())
+        self.assertIsNone(ImageChops.difference(green, blue).getbbox())
+        self.assertIsNotNone(ImageChops.difference(first, second).getbbox())
+
     def test_source_excerpts_survive_cleaning_and_match_scene_schema(self):
         article = "Apollo 17 astronauts parked their rover in the valley. " * 3
         raw = "Navigation Explanation: " + article + "Tomorrow’s picture: other story"

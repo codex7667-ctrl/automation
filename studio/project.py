@@ -10,6 +10,18 @@ from urllib.parse import urlsplit
 import requests
 from defusedxml import ElementTree
 
+PROPS = (
+    "rocket",
+    "orbit",
+    "sun",
+    "wave",
+    "mountain",
+    "satellite",
+    "rover",
+    "lander",
+    "label",
+)
+
 ROOT = Path(__file__).resolve().parents[1]
 MEMORY = (
     Path(os.getenv("STUDIO_MEMORY_DIR", ROOT / "memory")).expanduser().resolve()

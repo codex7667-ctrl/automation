@@ -192,6 +192,7 @@ def render(episode):
                 for i, (scene, (frames, groups)) in enumerate(
                     zip(episode["scenes"], timings)
                 ):
+                    scene = art.scene_for_drawing(scene)
                     bg = art.base(episode, scene, i)
                     current = 0
                     for n in range(frames):

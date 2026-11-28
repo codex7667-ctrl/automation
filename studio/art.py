@@ -5,7 +5,9 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
+
+from .project import PROPS
 
 W, H = 540, 960
 INK, PAPER, MUTED = "#142639", "#fbf3df", "#a2bec4"
@@ -252,6 +254,59 @@ def prop(draw, name, t, progress):
         draw.line((x, y - 31, x + 16, y - 57), fill=PAPER, width=4)
 
 
+def scene_for_drawing(scene):
+    name = scene.get("prop", "label")
+    if name == "label":
+        label = " ".join(scene.get("label", "").casefold().strip(" .!?").split())
+        aliases = {"lunar module": "lander", "lunar roving vehicle": "rover"}
+        noun = label.split()[-1] if label else ""
+        name = aliases.get(label, noun if noun in PROPS else "label")
+    text = scene.get("narration", "").casefold().replace("-", " ")
+    stereo = any(
+        cue in text
+        for cue in (
+            "red and blue glasses",
+            "red blue glasses",
+            "red and cyan glasses",
+            "red cyan glasses",
+        )
+    )
+    return {**scene, "prop": name, "anaglyph": stereo}
+
+
+def draw_anaglyph(image, name, t, progress):
+    """Draw two horizontally displaced views for red-left, cyan-right glasses."""
+    box = (140, 248, 490, 522)
+    subject = Image.new("RGB", (box[2], box[3]))
+    prop(ImageDraw.Draw(subject), name, t, progress)
+    subject = subject.crop(box).convert("L")
+    backdrop = Image.new("L", subject.size)
+    if name == "rover":
+        ImageDraw.Draw(backdrop).line(
+            (
+                (12, 185),
+                (62, 145),
+                (96, 159),
+                (155, 116),
+                (210, 150),
+                (257, 128),
+                (338, 174),
+            ),
+            fill=116,
+            width=3,
+        )
+
+    def eye(offset):
+        return ImageChops.lighter(
+            ImageChops.offset(subject, 4 * offset, 0),
+            ImageChops.offset(backdrop, -offset, 0),
+        )
+
+    left, right = eye(1), eye(-1)
+    stereo = Image.merge("RGB", (left, right, right))
+    image.paste(ImageChops.screen(image.crop(box), stereo), box)
+
+
 def frame(background, scene, t, progress, caption):
     im = background.copy()
     d = ImageDraw.Draw(im)
@@ -290,6 +345,8 @@ def frame(background, scene, t, progress, caption):
             33,
             (1 - math.cos(a)) / 2,
         )
+    elif scene.get("anaglyph") and scene.get("prop", "label") != "label":
+        draw_anaglyph(im, scene["prop"], t, progress)
     elif scene.get("prop", "label") != "label":
         prop(d, scene["prop"], t, progress)
     else:
