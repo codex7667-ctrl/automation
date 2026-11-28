@@ -18,6 +18,7 @@ from . import (
     desk_revenue as revenue,
     discovery,
 )
+from .activity import monitor
 from .project import MEMORY, OUTPUT, SECRETS, episode_path, read, save
 
 STATIC = Path(__file__).with_name("static")
@@ -241,6 +242,7 @@ class Quiet(WSGIRequestHandler):
 def main():
     app = create_app()
     threading.Thread(target=jobs.worker, daemon=True).start()
+    threading.Thread(target=monitor, daemon=True).start()
     if (
         not discovery.CACHE.exists()
         or time.time() - discovery.CACHE.stat().st_mtime > 21600

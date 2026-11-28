@@ -84,18 +84,105 @@ async function api(path, data) {
     );
   return res;
 }
+let activity = null;
+let liveFeed = false;
+let workspaceOnline = false;
+let serverTime = 0;
+let receivedAt = 0;
+
+async function readActivity() {
+  try {
+    const response = await fetch('/static/build-activity.json', {
+      cache: 'no-store', signal: AbortSignal.timeout(7500),
+    });
+    if (!response.ok) throw Error();
+    const report = await response.json();
+    if (!Number.isFinite(report.checked) || !report.jobs) throw Error();
+    activity = report;
+    serverTime = Date.parse(response.headers.get('Date')) / 1000 || Date.now() / 1000;
+    receivedAt = performance.now();
+    liveFeed = true;
+  } catch {
+    liveFeed = false;
+  }
+}
+function clockTime(seconds) {
+  return new Date(seconds * 1000).toLocaleTimeString(undefined, {
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
+}
+function workerSignal(j) {
+  if (j.status !== "running" && j.status !== "queued") return "";
+  if (!workspaceOnline) return "Connection lost";
+  const now = serverTime + (performance.now() - receivedAt) / 1000;
+  if (!liveFeed || !activity || now - activity.checked > 20) return "Live check unavailable";
+  const record = activity.jobs[j.id];
+  if (record?.status !== j.status || record.stage !== j.stage) return "Checking worker";
+  return {
+    stopped: "Worker stopped",
+    unassigned: "No worker on this build",
+    unconfirmed: "Worker status unknown",
+  }[record.state] || "";
+}
+
+function jobActivity(j, signal) {
+  const record = activity?.jobs[j.id];
+  const active = j.status === "running" || j.status === "queued";
+  if (!active && !record) return "";
+  const point = record?.checkpoint;
+  let label = j.stage, detail = "", tone = "quiet";
+  if (signal) {
+    label = signal;
+    tone = "warn";
+    detail = {
+      "Connection lost": "Reconnecting to the Codespace. Showing the last report.",
+      "Worker stopped": "The studio worker is no longer running.",
+      "No worker on this build": "The studio worker is no longer holding this episode.",
+    }[signal] || "Waiting for a fresh worker check.";
+  } else if (j.status === "queued") {
+    label = "In queue";
+    detail = "Waiting for the worker to pick up this build.";
+  } else if (j.status === "running") {
+    label = "Worker present";
+    tone = "live";
+    detail = j.stage;
+    if (j.stage === "Writing" && point && point.scenes < point.total) {
+      detail = point.planned ? "Writing scene " + (point.scenes + 1) + " of " + point.total : "Planning the story";
+      if (record.state === "model") detail += " · Waiting for the local model to reply";
+    }
+    const idleMinutes = Math.floor((activity.checked - Math.max(j.updated, point?.at || 0)) / 60);
+    if (idleMinutes >= 2) detail += " · No new checkpoint or stage for " + idleMinutes + " min";
+  }
+  const cpu = !signal && active && record?.state === "model" && record.local_cpu;
+  const usage = cpu ? '<small class="cpu-sample">Local model used ' + esc(cpu.used.toFixed(1)) + ' CPU seconds in the last ' + esc(cpu.window) + ' seconds</small>' : '';
+  const check = activity?.checked && active ? '<small>Last check ' + esc(clockTime(activity.checked)) + '</small>' : '';
+  const events = (record?.events || []).slice(-4).reverse().map(([at, text]) =>
+    '<li><time datetime="' + new Date(at * 1000).toISOString() + '">' + esc(clockTime(at)) + '</time><span>' + esc(text) + '</span></li>'
+  ).join('');
+  return '<section class="build-activity" aria-label="Build activity"><div class="activity-top"><h4>Build activity</h4>' + check + '</div>' +
+    '<p class="worker-signal ' + tone + '"><i aria-hidden="true"></i><strong>' + esc(label) + '</strong></p>' +
+    (detail ? '<p class="work-detail">' + esc(detail) + '</p>' : '') + usage +
+    (point ? '<small>Last checkpoint ' + esc(when(point.at * 1000)) + '</small>' : '') +
+    (events ? '<ul class="build-log" aria-label="Recent build events">' + events + '</ul>' : '') + '</section>';
+}
 async function load(force = false) {
   if (fetching) return;
   fetching = true;
   try {
-    let r = await fetch("/api/state", { cache: "no-store" });
+    const [r] = await Promise.all([
+      fetch("/api/state", { cache: "no-store", signal: AbortSignal.timeout(12000) }),
+      location.hash === "#production" ? readActivity() : Promise.resolve(),
+    ]);
     if (!r.ok) throw Error();
     S = await r.json();
+    workspaceOnline = true;
     $("#health").innerHTML = '<span class="dot"></span> Workspace online';
     render(force);
   } catch {
     $("#health").textContent = "Reconnecting…";
+    workspaceOnline = false;
     if (!S) note("Waiting for the Codespace connection.");
+    else if (route === "production") render(false);
   } finally {
     fetching = false;
   }
@@ -221,11 +308,12 @@ function production() {
   );
   const rows = S.jobs.map((j) => {
     let e = S.episodes.find((i) => i.id === j.episode);
+    const signal = workerSignal(j);
     return (
       '<article class="line"><div class="split"><h3>' +
       esc(e?.title || j.episode) +
       "</h3>" +
-      badge(j.stage, j.status === "failed") +
+      badge(signal || j.stage, j.status === "failed" || Boolean(signal)) +
       "</div><small>" +
       esc(
         j.kind === "upload"
@@ -235,7 +323,7 @@ function production() {
             : "Waiting for worker",
       ) +
       " · " +
-      esc(when(j.created * 1000)) +
+      "Queued " + esc(when(j.created * 1000)) +
       "</small>" +
       (j.status === "running" && e
         ? '<progress value="' +
@@ -244,6 +332,7 @@ function production() {
           e.total +
           '"></progress>'
         : "") +
+      jobActivity(j, signal) +
       (j.error ? '<p class="warn">' + esc(j.error) + "</p>" : "") +
       (j.status === "failed"
         ? btn("Retry from checkpoint", "retry", j.id)
@@ -506,7 +595,7 @@ function render(force) {
           page,
         ]
       : route === "production"
-        ? [S.jobs, S.episodes]
+        ? [S.jobs, S.episodes, activity?.checked, liveFeed, workspaceOnline, Math.floor(performance.now() / 5000)]
         : route === "library"
           ? S.episodes
           : route === "models"
@@ -729,6 +818,10 @@ $("#dialog").addEventListener("close", () => {
 });
 window.addEventListener("hashchange", () => {
   if (S) render(true);
+  if (location.hash === "#production") load();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") load();
 });
 load().then(() => {
   if (new URLSearchParams(location.search).get("connection") === "failed")

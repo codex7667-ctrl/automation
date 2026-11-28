@@ -725,3 +725,17 @@ progress {
     font-size: 10px;
   }
 }
+
+.build-activity { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #dadcd2; }
+.activity-top, .worker-signal { display: flex; align-items: center; gap: .55rem; }
+.activity-top { justify-content: space-between; flex-wrap: wrap; }
+.activity-top h4 { margin: 0; font-size: 1rem; }
+.build-activity .worker-signal { margin: .8rem 0 .2rem; }
+.worker-signal i { width: .55rem; height: .55rem; border-radius: 50%; background: #79817b; }
+.worker-signal.live i { background: #397357; }
+.worker-signal.warn i { background: #a74e24; }
+.build-activity .work-detail { margin: .25rem 0 .45rem; }
+.build-activity .cpu-sample { display: block; margin-bottom: .3rem; }
+.build-log { padding: .6rem .85rem; margin: .8rem 0 0; border-radius: .45rem; background: #f3f4ee; list-style: none; }
+.build-log li { display: flex; align-items: baseline; flex-wrap: wrap; gap: .4rem 1rem; padding: .22rem 0; font-size: .88rem; }
+.build-log time { color: #515f57; font-variant-numeric: tabular-nums; white-space: nowrap; }
