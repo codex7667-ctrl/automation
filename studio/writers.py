@@ -317,6 +317,27 @@ def source_facts(notes):
     return facts
 
 
+def repeated_phrase(text):
+    """Catch unpunctuated stutters while allowing grammatical or emphatic repetition."""
+    ordinary = {
+        "a",
+        "an",
+        "the",
+        "to",
+        "of",
+        "and",
+        "on",
+        "from",
+        "at",
+        "was",
+        "were",
+        "in",
+        "is",
+    }
+    matches = re.finditer(r"\b([\w’']+(?:\s+[\w’']+){0,3})\s+\1\b", text.casefold())
+    return any(" " in m[1] or m[1] in ordinary for m in matches)
+
+
 def template_text(text, channel):
     value = text.strip().casefold()
     return bool(value) and (
@@ -509,6 +530,10 @@ def write_episode(episode, path, router, use_outline=False):
                 raise ValueError("Scene exceeds 32 words or uses an unknown action")
             if illustrated:
                 field(scene, "picture", 280)
+                if repeated_phrase(scene["narration"]):
+                    raise ValueError(
+                        "This line repeats a word or phrase. Write a clean narration take."
+                    )
                 if template_text(scene["narration"], episode["channel"]):
                     raise ValueError(
                         "Write the factual narration without the channel example or beat label."

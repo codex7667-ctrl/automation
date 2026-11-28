@@ -3,6 +3,8 @@
 import re
 import subprocess
 import tempfile
+
+from .narrator import expand_numbers
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -10,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1] / "memory" / "voice" / "verify"
 
 
 def tokens(text):
-    text = re.sub(r"(?<=\d),(?=\d)", "", text.lower())
+    text = expand_numbers(text.lower())
     return re.findall(r"[\w]+", text.replace("’", "'").replace("'", ""))
 
 

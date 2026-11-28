@@ -40,6 +40,15 @@ class ProductionQualityTests(unittest.TestCase):
         )
         self.assertFalse(speech_check.problem(text, text.replace("rover", "r over")))
 
+    def test_written_stutters_and_recognized_digits(self):
+        from studio.writers import repeated_phrase
+
+        self.assertTrue(repeated_phrase("The red gate the red gate opened."))
+        self.assertTrue(repeated_phrase("They crossed the the river."))
+        self.assertFalse(repeated_phrase("They had had time."))
+        self.assertFalse(repeated_phrase("Ships passed Bora Bora."))
+        self.assertFalse(speech_check.problem("Apollo seventeen", "Apollo 17"))
+
     def test_one_repeated_word_and_natural_year(self):
         self.assertTrue(
             speech_check.problem(
@@ -78,6 +87,43 @@ class ProductionQualityTests(unittest.TestCase):
             self.assertTrue(path.exists())
             self.assertEqual([s["evidence"] for s in episode["scenes"]], evidence)
             self.assertTrue(all(s["picture"] for s in episode["scenes"]))
+
+    def test_drawn_panels_follow_the_fact_and_compose_both_formats(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from studio import panels
+
+        source = {"title": "How Apollo 17 filmed departure"}
+        scenes = [
+            {
+                "heading": "Remote camera",
+                "narration": "Ed Fendell operated the camera from Mission Control.",
+            },
+            {
+                "heading": "The signal delay",
+                "narration": "Signals traveled between Earth and the Moon.",
+            },
+        ]
+        self.assertEqual(
+            [panels.scene_kind(s, source, i) for i, s in enumerate(scenes)],
+            ["control", "signal"],
+        )
+        with TemporaryDirectory() as temp:
+            target = Path(temp) / "panel.png"
+            for short, expected in ((False, (1280, 720)), (True, (720, 1280))):
+                with self.subTest(short=short):
+                    panels.render(scenes[0], source, 0, short, target)
+                    with Image.open(target) as im:
+                        self.assertEqual(im.size, expected)
+                        self.assertGreater(
+                            len(im.resize((100, 100)).getcolors(10000)), 30
+                        )
+        self.assertEqual(
+            panels.scene_kind(
+                {"narration": "Merchants met in the bazaar."}, {"title": "Hampi"}, 0
+            ),
+            "market",
+        )
 
     def test_shots_share_art_direction_and_fit_the_requested_screen(self):
         episode = {"source": {"title": "A history of Hampi"}, "channel": {}}

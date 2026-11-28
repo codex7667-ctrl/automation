@@ -12,7 +12,7 @@ from pathlib import Path
 from filelock import FileLock
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from . import archive, narrator
+from . import archive, narrator, panels
 from .project import MEMORY, ROOT, save
 from .render import FPS, RATE, captions, fingerprint, timestamp
 
@@ -70,6 +70,23 @@ def picture_settings(scene, episode, index):
 
 
 def picture_asset(scene, episode, index):
+    if episode["channel"].get("art_mode", "drawn") == "drawn":
+        source = episode["source"]
+        short = episode["channel"].get("delivery") == "short"
+        settings = [
+            "drawn-atlas-v2",
+            source["title"],
+            source.get("visual_setting"),
+            scene,
+            index,
+            short,
+        ]
+        return cache_file(
+            "panels",
+            settings,
+            ".png",
+            lambda path: panels.render(scene, source, index, short, path),
+        )
     prompt, seed, width, height = picture_settings(scene, episode, index)
     negative = "photograph, 3D render, text, letters, captions, watermark, collage, split panel, duplicate subjects"
     steps = 7
@@ -221,7 +238,10 @@ def render_story(episode, dest, ffmpeg, progress=None):
         )
     if progress:
         progress("Preparing tools")
-    ensure_story_tools(len(plates) < len(scenes) or not all(plates[: len(scenes)]))
+    needs_drawings = len(plates) < len(scenes) or not all(plates[: len(scenes)])
+    ensure_story_tools(
+        needs_drawings and episode["channel"].get("art_mode", "drawn") == "ai"
+    )
     # The CPU illustrator needs the memory held by the ONNX voice sessions.
     takes = []
     try:
@@ -302,7 +322,10 @@ def render_story(episode, dest, ffmpeg, progress=None):
                     for start, length, panel in artwork_views(im, frames, edits, size):
                         cuts.append(offset + start)
                         if not plate and start == 0:
-                            scene_card(panel, scene["heading"])
+                            label = scene["heading"]
+                            if episode["channel"].get("art_mode", "drawn") == "drawn":
+                                label = panels.label(scene, episode["source"], i)
+                            scene_card(panel, label)
                         panel.save(work / "panel.png")
                         if i == 0 and start == 0:
                             panel.save(work / "cover.jpg", quality=94)

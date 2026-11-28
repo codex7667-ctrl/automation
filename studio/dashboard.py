@@ -196,6 +196,7 @@ def create_app():
             source_notes=boolean(d, "source_notes"),
             voice=d.get("voice"),
             pronunciations=d.get("pronunciations"),
+            art_mode=d.get("art_mode", "drawn"),
         )
         return jsonify(id=ident), 202
 

@@ -110,12 +110,16 @@ def start(
     source_notes=False,
     voice=None,
     pronunciations=None,
+    art_mode="drawn",
 ):
     if fmt not in ("short", "video") or count not in (
         [4] if fmt == "short" else [12, 24, 40, 60]
     ):
         raise ValueError("Choose a supported format and length.")
     channel = story_channel(read(ROOT / "channel.json"), count)
+    if art_mode not in ("drawn", "ai"):
+        raise ValueError("Choose an available illustration style.")
+    channel["art_mode"] = art_mode
     spoken = voice_settings({} if pronunciations is None else pronunciations, voice)
     if voice:
         channel["voice"] = voice
@@ -137,6 +141,8 @@ def start(
     with FileLock(str(DESK / "create.lock"), timeout=8):
         ep = new_episode(source, channel)
         ep["id"] += f"-{fmt}-{count}"
+        if art_mode == "ai":
+            ep["id"] += "-ai"
         if source_notes:
             ep["id"] += "-notes"
         if voice or spoken:

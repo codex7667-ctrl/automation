@@ -56,6 +56,17 @@ def parser():
         action="store_true",
         help="Use the fact-checked outline as narration, saving per-scene writing calls",
     )
+    create.add_argument(
+        "--short",
+        action="store_true",
+        help="Make a four-scene portrait illustrated Short",
+    )
+    create.add_argument(
+        "--art",
+        choices=["drawn", "ai"],
+        default="drawn",
+        help="Use CPU-drawn panels or AI-painted pictures",
+    )
     inputs = create.add_mutually_exclusive_group()
     inputs.add_argument(
         "--source", type=str, help="JSON with title, url and factual notes"
@@ -148,8 +159,15 @@ def main():
                     "https://blogs.loc.gov/loc/feed/",
                 ],
             }
+        if args.short and args.format != "illustrated":
+            raise ValueError("Choose the illustrated format for --short.")
         if args.format == "illustrated":
+            if args.short:
+                args.scenes = 4
             channel = story_channel(channel, args.scenes)
+            channel["art_mode"] = args.art
+            if args.short:
+                channel["delivery"] = "short"
         with FileLock(str(MEMORY / "discovery.lock"), timeout=5):
             pending = []
             if not args.source:
@@ -167,6 +185,13 @@ def main():
                         "pont-du-gard-story",
                     ):
                         continue
+                    if args.format == "illustrated" and (
+                        prior["channel"].get("delivery", "video")
+                        != channel.get("delivery", "video")
+                        or prior["channel"].get("art_mode", "drawn") != args.art
+                        or len(prior["channel"].get("beats", [])) != args.scenes
+                    ):
+                        continue
                     remaining = set(prior.get("pending_uploads", [])) & set(
                         args.upload_to
                     )
@@ -179,6 +204,10 @@ def main():
                 episode = new_episode(source, channel)
                 if channel.get("format") == STORY:
                     episode["id"] += f"-story-{args.scenes}"
+                    if args.short:
+                        episode["id"] += "-short"
+                    if args.art == "ai":
+                        episode["id"] += "-ai"
                 if args.history:
                     episode["id"] += "-history"
                 path = episode_path(episode["id"])
